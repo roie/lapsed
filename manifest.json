@@ -2,16 +2,21 @@
   "manifest_version": 3,
   "name": "Lapsed",
   "version": "1.0.0",
-  "description": "When a page fails to load, instantly check if the domain is available or see its history.",
+  "description": "Domain diagnostics when things vanish. Instantly check registration, expiry, and history when a page fails to load.",
   "permissions": [
     "webNavigation",
     "tabs",
-    "storage",
-    "dns"
+    "storage"
   ],
   "host_permissions": [
     "https://rdap.org/*",
-    "https://archive.org/*"
+    "https://rdap.centralnic.com/*",
+    "https://rdap.nic.io/*",
+    "https://rdap.nic.google/*",
+    "https://rdap.nic.ai/*",
+    "https://whois.iana.org/*",
+    "https://archive.org/*",
+    "https://dns.google/*"
   ],
   "background": {
     "service_worker": "background.js"

@@ -4,73 +4,142 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lapsed</title>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0a0a0f;
-      --surface: #12121a;
-      --border: #1e1e2e;
-      --accent: #7ee8a2;
-      --text: #e8e8f0;
-      --muted: #5a5a7a;
-      --mono: 'Space Mono', monospace;
-      --sans: 'Syne', sans-serif;
+      --bg:      #f9f7f4;
+      --ink:     #1a1a1a;
+      --muted:   #6b6b6b;
+      --border:  #d8d4ce;
+      --accent:  #2563eb;
+      --positive:#16a34a;
+      --danger:  #dc2626;
+      --warn:    #d97706;
+      --mono: 'IBM Plex Mono', monospace;
+      --sans: 'IBM Plex Sans', sans-serif;
     }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:      #111110;
+        --ink:     #e8e6e3;
+        --muted:   #888580;
+        --border:  #2e2c29;
+        --accent:  #4f8ef7;
+        --positive:#22c55e;
+        --danger:  #f87171;
+        --warn:    #f59e0b;
+      }
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
       width: 300px;
       background: var(--bg);
-      color: var(--text);
+      color: var(--ink);
       font-family: var(--sans);
-      padding: 20px;
     }
+
+    /* Header */
     .header {
       display: flex;
       align-items: center;
-      gap: 10px;
-      margin-bottom: 16px;
-      padding-bottom: 14px;
+      gap: 8px;
+      padding: 14px 16px 12px;
+      border-bottom: 2px solid var(--ink);
+    }
+
+    .brand-ghost path { stroke: var(--ink); fill: var(--ink); }
+
+    .brand-text {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      font-weight: 500;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--ink);
+      line-height: 1;
+    }
+
+    .brand-tagline {
+      font-family: var(--mono);
+      font-size: 0.55rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    /* Manual lookup */
+    .lookup {
+      padding: 14px 16px;
       border-bottom: 1px solid var(--border);
     }
-    .brand { font-size: 1rem; font-weight: 800; letter-spacing: 0.1em; color: var(--accent); }
-    .tagline { font-family: var(--mono); font-size: 0.62rem; color: var(--muted); margin-top: 2px; }
 
-    .manual-check { margin-bottom: 14px; }
-    .input-row { display: flex; gap: 8px; }
-    input[type=text] {
-      flex: 1;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px 10px;
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      color: var(--text);
-      outline: none;
-    }
-    input[type=text]:focus { border-color: var(--accent); }
-    input[type=text]::placeholder { color: var(--muted); }
-    button {
-      padding: 8px 12px;
-      background: var(--accent);
-      color: #0a0f0a;
-      border: none;
-      border-radius: 6px;
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    button:hover { background: #9ef5bb; }
-
-    .section-label {
+    .lookup-label {
       font-family: var(--mono);
       font-size: 0.6rem;
-      color: var(--muted);
-      text-transform: uppercase;
       letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
       margin-bottom: 8px;
     }
+
+    .lookup-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    input[type=text] {
+      flex: 1;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      padding: 6px 10px;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type=text]::placeholder { color: var(--muted); }
+    input[type=text]:focus { border-color: var(--ink); }
+
+    button.go {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 500;
+      padding: 6px 14px;
+      background: var(--ink);
+      color: var(--bg);
+      border: 1px solid var(--ink);
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    button.go:hover { opacity: 0.75; }
+
+    /* Recent section */
+    .recent {
+      padding: 12px 16px 16px;
+    }
+
+    .recent-label {
+      font-family: var(--mono);
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .recent-empty {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      padding: 8px 0;
+    }
+
     .recent-item {
       display: flex;
       align-items: center;
@@ -78,36 +147,90 @@
       padding: 8px 0;
       border-bottom: 1px solid var(--border);
       cursor: pointer;
+      gap: 10px;
     }
+
     .recent-item:last-child { border-bottom: none; }
-    .recent-domain { font-family: var(--mono); font-size: 0.72rem; }
-    .recent-time { font-family: var(--mono); font-size: 0.6rem; color: var(--muted); }
+
     .recent-item:hover .recent-domain { color: var(--accent); }
 
-    .empty { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); text-align: center; padding: 12px 0; }
-    .footer { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); font-family: var(--mono); font-size: 0.6rem; color: var(--muted); text-align: center; }
+    .recent-domain {
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      color: var(--ink);
+      transition: color 0.12s;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .recent-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .recent-time {
+      font-family: var(--mono);
+      font-size: 0.6rem;
+      color: var(--muted);
+    }
+
+    .recent-status {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .recent-status.available  { background: var(--positive); }
+    .recent-status.registered { background: var(--danger); }
+    .recent-status.expired    { background: var(--warn); }
+
+    /* Footer */
+    .footer {
+      padding: 8px 16px;
+      border-top: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.58rem;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
-  <div class="header">
+
+  <div class="header" role="banner">
+    <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-label="Lapsed ghost logo" role="img">
+      <path d="M16 4C10.477 4 6 8.477 6 14v13l3.5-2.5 2.5 2.5 4-2.5 4 2.5 2.5-2.5L26 27V14C26 8.477 21.523 4 16 4z" fill="var(--ink)" fill-opacity="0.08" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>
+      <circle cx="12.5" cy="14" r="2" fill="var(--ink)"/>
+      <circle cx="19.5" cy="14" r="2" fill="var(--ink)"/>
+    </svg>
     <div>
-      <div class="brand">👻 Lapsed</div>
-      <div class="tagline">domain intelligence on failed loads</div>
+      <div class="brand-text">Lapsed</div>
+      <div class="brand-tagline">Domain diagnostics when things vanish</div>
     </div>
   </div>
 
-  <div class="manual-check">
-    <div class="section-label">Manual lookup</div>
-    <div class="input-row">
-      <input type="text" id="domainInput" placeholder="example.com" />
-      <button id="checkBtn">Check</button>
+  <div class="lookup" role="search">
+    <div class="lookup-label" id="lookup-label">Manual lookup</div>
+    <div class="lookup-row">
+      <input type="text" id="domainInput" placeholder="example.com"
+        autocomplete="off" spellcheck="false"
+        aria-labelledby="lookup-label"
+        aria-label="Enter a domain name to check" />
+      <button class="go" id="checkBtn" aria-label="Check domain">Check</button>
     </div>
   </div>
 
-  <div class="section-label">Recent failures</div>
-  <div id="recentList"><div class="empty">No failed domains yet</div></div>
+  <div class="recent" role="region" aria-label="Recent lookups">
+    <div class="recent-label">Recent</div>
+    <div id="recentList"><div class="recent-empty">No recent lookups yet</div></div>
+  </div>
 
-  <div class="footer">Auto-triggers on DNS failures</div>
+  <div class="footer" role="contentinfo">Auto-triggers on DNS failures</div>
 
   <script src="popup.js"></script>
 </body>

@@ -8,17 +8,33 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #f9f7f4;
-      --ink: #1a1a1a;
-      --muted: #6b6b6b;
-      --border: #d8d4ce;
+      --bg:           #f9f7f4;
+      --ink:          #1a1a1a;
+      --muted:        #6b6b6b;
+      --border:       #d8d4ce;
       --border-light: #e8e4de;
-      --accent: #2563eb;
-      --positive: #16a34a;
-      --warn: #d97706;
-      --danger: #dc2626;
+      --surface:      #ffffff;
+      --accent:       #2563eb;
+      --positive:     #16a34a;
+      --warn:         #d97706;
+      --danger:       #dc2626;
       --mono: 'IBM Plex Mono', monospace;
       --sans: 'IBM Plex Sans', sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:           #111110;
+        --ink:          #e8e6e3;
+        --muted:        #888580;
+        --border:       #2e2c29;
+        --border-light: #252422;
+        --surface:      #1a1918;
+        --accent:       #4f8ef7;
+        --positive:     #22c55e;
+        --warn:         #f59e0b;
+        --danger:       #f87171;
+      }
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -38,7 +54,7 @@
       max-width: 680px;
     }
 
-    /* ── Header ── */
+    /* Header */
     .header {
       display: flex;
       align-items: center;
@@ -49,12 +65,29 @@
     }
 
     .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .brand-ghost path { stroke: var(--ink); fill: var(--ink); }
+
+    .brand-text {
       font-family: var(--mono);
       font-size: 0.85rem;
       font-weight: 500;
       letter-spacing: 0.15em;
       text-transform: uppercase;
       color: var(--ink);
+      line-height: 1;
+    }
+
+    .brand-tagline {
+      font-family: var(--mono);
+      font-size: 0.6rem;
+      color: var(--muted);
+      margin-top: 3px;
+      letter-spacing: 0.02em;
     }
 
     .retry-btn {
@@ -73,10 +106,8 @@
       border-color: var(--ink);
     }
 
-    /* ── Domain ── */
-    .domain-block {
-      margin-bottom: 28px;
-    }
+    /* Domain */
+    .domain-block { margin-bottom: 28px; }
 
     .domain-name {
       font-family: var(--mono);
@@ -85,13 +116,23 @@
       color: var(--ink);
       line-height: 1.1;
       word-break: break-all;
+      cursor: pointer;
+      user-select: none;
     }
 
-    .domain-name .ext {
+    .domain-name .ext { color: var(--muted); }
+
+    .copy-hint {
+      font-family: var(--mono);
+      font-size: 0.62rem;
       color: var(--muted);
+      margin-top: 5px;
+      transition: color 0.15s;
     }
 
-    /* ── Status bar ── */
+    .copy-hint.copied { color: var(--positive); }
+
+    /* Status bar */
     .status-bar {
       display: flex;
       align-items: flex-start;
@@ -110,21 +151,16 @@
       margin-top: 5px;
     }
 
-    .status-dot.checking { background: var(--warn); animation: pulse 1.2s ease infinite; }
+    .status-dot.checking  { background: var(--warn);     animation: pulse 1.2s ease infinite; }
     .status-dot.available { background: var(--positive); }
-    .status-dot.registered { background: var(--danger); }
-    .status-dot.error { background: var(--muted); }
+    .status-dot.registered{ background: var(--danger);   }
+    .status-dot.error     { background: var(--muted);    }
 
-    .status-headline {
-      font-size: 1rem;
-      font-weight: 600;
-      line-height: 1.3;
-    }
-
-    .status-headline.checking { color: var(--warn); }
+    .status-headline { font-size: 1rem; font-weight: 600; line-height: 1.3; }
+    .status-headline.checking  { color: var(--warn); }
     .status-headline.available { color: var(--positive); }
-    .status-headline.registered { color: var(--danger); }
-    .status-headline.error { color: var(--muted); }
+    .status-headline.registered{ color: var(--danger); }
+    .status-headline.error     { color: var(--muted); }
 
     .status-sub {
       font-family: var(--mono);
@@ -134,11 +170,11 @@
       line-height: 1.5;
     }
 
-    /* ── Loader ── */
+    /* Loader */
     .loader {
       display: inline-block;
       width: 11px; height: 11px;
-      border: 1.5px solid rgba(0,0,0,0.12);
+      border: 1.5px solid var(--border);
       border-top-color: var(--warn);
       border-radius: 50%;
       animation: spin 0.7s linear infinite;
@@ -146,10 +182,8 @@
       margin-left: 6px;
     }
 
-    /* ── Section ── */
-    .section {
-      margin-bottom: 32px;
-    }
+    /* Section */
+    .section { margin-bottom: 32px; }
 
     .section-title {
       font-family: var(--mono);
@@ -160,12 +194,8 @@
       margin-bottom: 10px;
     }
 
-    /* ── RDAP Table ── */
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.85rem;
-    }
+    /* Table */
+    table { width: 100%; border-collapse: collapse; }
 
     td {
       padding: 9px 0;
@@ -173,9 +203,7 @@
       vertical-align: top;
     }
 
-    tr:last-child td {
-      border-bottom: none;
-    }
+    tr:last-child td { border-bottom: none; }
 
     td:first-child {
       font-family: var(--mono);
@@ -195,15 +223,12 @@
       word-break: break-word;
     }
 
-    /* ── Expiry highlight row ── */
-    .expiry-row td:last-child {
-      font-weight: 500;
-    }
+    .expiry-row td:last-child { font-weight: 500; }
     .expiry-danger td:last-child { color: var(--danger); }
-    .expiry-warn td:last-child { color: var(--warn); }
-    .expiry-ok td:last-child { color: var(--positive); }
+    .expiry-warn   td:last-child { color: var(--warn); }
+    .expiry-ok     td:last-child { color: var(--positive); }
 
-    /* ── DNS section ── */
+    /* DNS */
     .dns-insight {
       font-family: var(--mono);
       font-size: 0.75rem;
@@ -214,17 +239,12 @@
       line-height: 1.6;
     }
 
-    .dns-insight.alive { border-color: var(--positive); color: var(--positive); }
-    .dns-insight.dead  { border-color: var(--danger);  color: var(--danger); }
-    .dns-insight.parked { border-color: var(--warn); color: var(--warn); }
+    .dns-insight.alive  { border-color: var(--positive); color: var(--positive); }
+    .dns-insight.dead   { border-color: var(--danger);   color: var(--danger); }
+    .dns-insight.parked { border-color: var(--warn);     color: var(--warn); }
 
-    /* ── Buttons / links ── */
-    .link-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 10px;
-    }
+    /* Pills */
+    .link-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
     .pill {
       font-family: var(--mono);
@@ -235,40 +255,18 @@
       text-decoration: none;
       background: none;
       cursor: pointer;
-      transition: background 0.12s, border-color 0.12s;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
       display: inline-flex;
       align-items: center;
       gap: 5px;
     }
 
-    .pill:hover {
-      background: var(--ink);
-      color: var(--bg);
-      border-color: var(--ink);
-    }
+    .pill:hover { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
-    .pill.primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-    }
+    .pill.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .pill.primary:hover { opacity: 0.88; }
 
-    .pill.primary:hover {
-      background: #1d4ed8;
-      border-color: #1d4ed8;
-    }
-
-    .pill.warn {
-      border-color: var(--warn);
-      color: var(--warn);
-    }
-
-    .pill.warn:hover {
-      background: var(--warn);
-      color: #fff;
-    }
-
-    /* ── Wayback ── */
+    /* Wayback */
     .wayback-block {
       font-family: var(--mono);
       font-size: 0.78rem;
@@ -282,79 +280,95 @@
       gap: 10px;
     }
 
-    .wayback-block span b {
-      color: var(--ink);
-    }
+    .wayback-block span b { color: var(--ink); }
 
-    /* ── Divider ── */
-    hr {
-      border: none;
-      border-top: 1px solid var(--border);
-      margin: 28px 0;
-    }
+    /* Divider */
+    hr { border: none; border-top: 1px solid var(--border); margin: 28px 0; }
 
-    /* ── Note ── */
+    /* Note */
     .note {
       font-family: var(--mono);
       font-size: 0.62rem;
       color: var(--muted);
       margin-top: 8px;
+      line-height: 1.5;
     }
 
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.3; }
+    /* RDAP warning */
+    .rdap-warn {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--warn);
+      border-left: 3px solid var(--warn);
+      padding: 8px 10px;
+      margin-bottom: 16px;
+      line-height: 1.5;
     }
 
-    @keyframes spin {
-      to { transform: rotate(360deg); }
+    /* Drop date */
+    .drop-date {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--danger);
+      margin-top: 3px;
+      margin-bottom: 2px;
     }
+
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    @keyframes spin  { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
 <div class="container">
 
-  <!-- Header -->
   <div class="header">
-    <div class="brand">Lapsed</div>
-    <button class="retry-btn" id="retryBtn">↻ Retry page</button>
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-label="Lapsed ghost logo" role="img">
+        <path d="M16 4C10.477 4 6 8.477 6 14v13l3.5-2.5 2.5 2.5 4-2.5 4 2.5 2.5-2.5L26 27V14C26 8.477 21.523 4 16 4z" fill="var(--ink)" fill-opacity="0.08" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>
+        <circle cx="12.5" cy="14" r="2" fill="var(--ink)"/>
+        <circle cx="19.5" cy="14" r="2" fill="var(--ink)"/>
+      </svg>
+      <div>
+        <div class="brand-text">Lapsed</div>
+        <div class="brand-tagline">Domain diagnostics when things vanish</div>
+      </div>
+    </div>
+    <button class="retry-btn" id="retryBtn" aria-label="Retry loading the page">↻ Retry page</button>
   </div>
 
-  <!-- Domain -->
   <div class="domain-block">
-    <div class="domain-name" id="domainDisplay">—</div>
+    <div class="domain-name" id="domainDisplay" title="Click to copy domain name" aria-label="Domain name - click to copy" role="button" tabindex="0">—</div>
+    <div class="copy-hint" id="copyHint" aria-live="polite">Click to copy</div>
   </div>
 
-  <!-- Status -->
-  <div class="status-bar" id="statusBar">
+  <div class="status-bar">
     <div class="status-dot checking" id="statusDot"></div>
     <div>
       <div class="status-headline checking" id="statusHeadline">Checking<span class="loader"></span></div>
-      <div class="status-sub" id="statusSub">Querying domain registry…</div>
+      <div class="status-sub" id="statusSub">Querying domain registry...</div>
     </div>
   </div>
 
-  <!-- RDAP Details -->
+  <div id="rdapWarn" style="display:none" class="rdap-warn"></div>
+
   <div class="section" id="rdapSection" style="display:none">
     <div class="section-title">Registration</div>
     <table id="rdapTable"></table>
   </div>
 
-  <!-- Register / For Sale links -->
   <div class="section" id="actionSection" style="display:none">
     <div class="section-title" id="actionLabel"></div>
+    <div id="dropDate" class="drop-date" style="display:none"></div>
     <div class="link-row" id="actionLinks"></div>
     <div class="note" id="actionNote"></div>
   </div>
 
-  <!-- Wayback -->
   <div id="waybackSection" style="display:none">
     <hr>
     <div class="section-title">Archive history</div>
     <div class="wayback-block" id="waybackBlock"></div>
   </div>
 
-  <!-- DNS -->
   <div id="dnsSection" style="display:none">
     <hr>
     <div class="section-title">DNS</div>
