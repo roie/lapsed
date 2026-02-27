@@ -240,7 +240,8 @@ async function checkWayback(domain) {
     if (snap && snap.available) {
       const ts = snap.timestamp;
       const year = ts.slice(0, 4), month = ts.slice(4, 6), day = ts.slice(6, 8);
-      const waybackUrl = `https://web.archive.org/web/${ts}/${domain}`;
+      // Force https to avoid Wayback redirecting to http
+      const waybackUrl = `https://web.archive.org/web/${ts}/https://${domain}`;
       
       thumb.innerHTML = `
         <div class="thumb-placeholder" id="waybackClickable">
@@ -251,7 +252,7 @@ async function checkWayback(domain) {
       thumb.addEventListener('click', () => window.open(waybackUrl, '_blank'));
       meta.innerHTML = `
         <div class="wayback-date">Wayback Machine snapshot found</div>
-        <a href="https://web.archive.org/web/*/${domain}" target="_blank" rel="noopener" class="btn btn-ghost">View all →</a>
+        <a href="https://web.archive.org/web/*/https://${domain}" target="_blank" rel="noopener" class="btn btn-ghost">View all →</a>
       `;
       return;
     }
@@ -267,7 +268,7 @@ async function checkWayback(domain) {
     </div>`;
   meta.innerHTML = `
     <div class="wayback-date" style="color:var(--muted)">No history available</div>
-    <a href="https://web.archive.org/web/*/${domain}" target="_blank" rel="noopener" class="btn btn-ghost">Check Wayback →</a>
+    <a href="https://web.archive.org/web/*/https://${domain}" target="_blank" rel="noopener" class="btn btn-ghost">Check Wayback →</a>
   `;
 }
 
