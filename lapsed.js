@@ -221,7 +221,7 @@ async function tryWhoisFallback(domain) {
   return null;
 }
 
-// Wayback Machine (urlscan.io removed due to CORS issues in extensions)
+// Wayback Machine
 async function checkWayback(domain) {
   const thumb = document.getElementById('waybackThumb');
   const meta = document.getElementById('waybackMeta');
@@ -231,6 +231,8 @@ async function checkWayback(domain) {
   thumb.id = 'waybackContainer';
   meta.innerHTML = '';
 
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
   // Try Wayback Machine
   try {
     const res = await fetch(`https://archive.org/wayback/available?url=${domain}`);
@@ -239,20 +241,23 @@ async function checkWayback(domain) {
 
     if (snap && snap.available) {
       const ts = snap.timestamp;
-      const year = ts.slice(0, 4), month = ts.slice(4, 6), day = ts.slice(6, 8);
-      // Force https to avoid Wayback redirecting to http
+      const year = ts.slice(0, 4);
+      const month = parseInt(ts.slice(4, 6));
+      const day = ts.slice(6, 8);
+      const monthName = monthNames[month - 1];
       const waybackUrl = `https://web.archive.org/web/${ts}/https://${domain}`;
       
       thumb.innerHTML = `
         <div class="thumb-placeholder" id="waybackClickable">
           <div class="emoji">📜</div>
-          <div style="font-size:0.8rem">Archived on<br><span>${year}-${month}-${day}</span></div>
-          <div class="btn btn-warn" style="margin-top:10px">View Snapshot →</div>
+          <div style="font-size:0.8rem">Last snapshot</div>
+          <div style="font-size:1rem;color:var(--accent);margin-top:2px">${monthName} ${year}</div>
+          <div class="btn btn-warn" style="margin-top:10px">View →</div>
         </div>`;
       thumb.addEventListener('click', () => window.open(waybackUrl, '_blank'));
       meta.innerHTML = `
-        <div class="wayback-date">Wayback Machine snapshot found</div>
-        <a href="https://web.archive.org/web/*/https://${domain}" target="_blank" rel="noopener" class="btn btn-ghost">View all →</a>
+        <div class="wayback-date" style="color:var(--accent)">✓ Available</div>
+        <a href="https://web.archive.org/web/*/https://${domain}" target="_blank" rel="noopener" class="btn btn-ghost">All →</a>
       `;
       return;
     }
@@ -264,11 +269,11 @@ async function checkWayback(domain) {
   thumb.innerHTML = `
     <div class="thumb-placeholder">
       <div class="emoji">📭</div>
-      <div>No archived snapshots found<br>for <strong>${domain}</strong></div>
+      <div>No archived snapshots<br>for <strong>${domain}</strong></div>
     </div>`;
   meta.innerHTML = `
-    <div class="wayback-date" style="color:var(--muted)">No history available</div>
-    <a href="https://web.archive.org/web/*/https://${domain}" target="_blank" rel="noopener" class="btn btn-ghost">Check Wayback →</a>
+    <div class="wayback-date" style="color:var(--muted)">Not archived</div>
+    <a href="https://web.archive.org/web/*/https://${domain}" target="_blank" rel="noopener" class="btn btn-ghost">Check →</a>
   `;
 }
 
