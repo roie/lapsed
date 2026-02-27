@@ -81,36 +81,46 @@ async function checkRDAP(domain) {
   // Check for expiry countdown
   const expires = data.events?.find(e => e.eventAction === 'expiration')?.eventDate;
   const expiryInfo = getExpiryInfo(expires);
-  const isExpired = expiryInfo && (expiryInfo.class === 'expiry-expired' || expiryInfo.stage === 'Grace period' || expiryInfo.stage === 'Redemption period' || expiryInfo.stage === 'Pending delete' || expiryInfo.stage === 'Likely dropped');
   
-  // Add source indicator
-  const sourceIndicator = `<span style="color:var(--muted);font-size:0.6rem;margin-left:8px">via ${source}</span>`;
+  // Check RDAP status flags
+  const statuses = data.status || [];
+  const hasClientHold = statuses.includes('clientHold') || statuses.includes('client hold');
+  const hasServerHold = statuses.includes('serverHold') || statuses.includes('server hold');
   
-  // Domain is registered - show details
-  if (isExpired) {
-    statusDisplay.className = 'status-display status-taken';
-    statusDisplay.querySelector('.status-text').innerHTML = 'Expired';
-    
-    // Show stage and action for expired domains
-    if (expiryInfo.stage) {
-      const badgeClass = (expiryInfo.stage === 'Pending delete' || expiryInfo.stage === 'Likely dropped') ? 'expiry-expired' : 'expiry-soon';
-      statusSub.innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <span class="expiry-badge ${badgeClass}">${expiryInfo.stage}</span>
-          <span style="font-size:0.65rem;color:var(--muted)">${expiryInfo.action}</span>
-        </div>${sourceIndicator}`;
-    } else {
-      statusSub.innerHTML = `<span class="expiry-badge expiry-expired">${expiryInfo.text}</span>${sourceIndicator}`;
-    }
-  } else {
-    statusDisplay.className = 'status-display status-taken';
-    statusDisplay.querySelector('.status-text').innerHTML = 'Registered';
-    if (expiryInfo) {
-      statusSub.innerHTML = `<span class="expiry-badge ${expiryInfo.class}">Expires in ${expiryInfo.text}</span>${sourceIndicator}`;
-    } else {
-      statusSub.innerHTML = `This domain is currently registered${sourceIndicator}`;
-    }
+  // Determine what to display
+  let headline = 'Registered';
+  let statusClass = 'status-taken';
+  let subHtml = '';
+  
+  if (hasClientHold) {
+    headline = 'On Hold';
+    statusClass = 'status-taken';
+    subHtml = `<span class="expiry-badge expiry-soon">Suspended by registrar</span><span style="font-size:0.65rem;color:var(--muted);display:block;margin-top:4px">Owner may have billing issues</span>`;
+  } else if (hasServerHold) {
+    headline = 'Suspended';
+    statusClass = 'status-taken';
+    subHtml = `<span class="expiry-badge expiry-expired">Suspended by registry</span>`;
+  } else if (expiryInfo?.isExpired || (expiryInfo && (expiryInfo.headline === 'Expired' || expiryInfo.headline === 'Redemption Period' || expiryInfo.headline === 'Pending Delete' || expiryInfo.headline === 'Expiry Unresolved'))) {
+    headline = expiryInfo.headline;
+    statusClass = 'status-taken';
+    const badgeClass = (expiryInfo.headline === 'Pending Delete') ? 'expiry-expired' : 'expiry-soon';
+    subHtml = `
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <span class="expiry-badge ${badgeClass}">${expiryInfo.stage} · ${expiryInfo.text}</span>
+        <span style="font-size:0.65rem;color:var(--muted)">${expiryInfo.action}</span>
+        <span style="font-size:0.55rem;color:var(--muted);margin-top:2px">Timelines vary by registrar</span>
+      </div>`;
+  } else if (expiryInfo) {
+    headline = 'Registered';
+    statusClass = 'status-taken';
+    subHtml = `<span class="expiry-badge ${expiryInfo.class}">Expires in ${expiryInfo.text}</span>`;
   }
+  
+  const sourceIndicator = `<span style="color:var(--muted);font-size:0.55rem;margin-left:8px">via ${source}</span>`;
+  
+  statusDisplay.className = `status-display ${statusClass}`;
+  statusDisplay.querySelector('.status-text').innerHTML = headline;
+  statusSub.innerHTML = subHtml + sourceIndicator;
 
   const rows = [];
 
@@ -142,8 +152,8 @@ async function checkRDAP(domain) {
   if (expires) rows.push(['Expires', formatDate(expires)]);
   if (updated) rows.push(['Updated', formatDate(updated)]);
 
-  const statuses = data.status || data.whois?.status;
-  if (statuses?.length) rows.push(['Status', statuses.slice(0, 3).join(', ')]);
+  const statusFlags = data.status || data.whois?.status;
+  if (statusFlags?.length) rows.push(['Status', statusFlags.slice(0, 3).join(', ')]);
 
   const ns = data.nameservers?.slice(0, 2).map(n => n.ldhName?.toLowerCase()).filter(Boolean);
   if (ns?.length) rows.push(['Nameservers', ns.join('\n')]);
@@ -171,12 +181,12 @@ async function checkRDAP(domain) {
   if (forSaleLinks) {
     forSaleLinks.classList.add('visible');
     
-    // If domain is in pending delete or likely dropped, show drop-catching links
-    const isExpiring = expiryInfo && (expiryInfo.stage === 'Pending delete' || expiryInfo.stage === 'Likely dropped');
+    // If domain is in pending delete or expiry unresolved, show drop-catching links
+    const isDropping = expiryInfo && (expiryInfo.headline === 'Pending Delete' || expiryInfo.headline === 'Expiry Unresolved');
     
-    if (isExpiring) {
+    if (isDropping) {
       forSaleLinks.innerHTML = `
-        <div class="registrar-label" style="color:var(--danger)">⚠️ Domain likely dropping - backorder now:</div>
+        <div class="registrar-label" style="color:var(--danger)">⚠️ Domain may drop soon - backorder:</div>
         <div class="registrar-grid">
           <a href="https://www.dropcatch.com/search?q=${domain}" target="_blank" rel="noopener" class="btn btn-warn">DropCatch</a>
           <a href="https://www.namejet.com/Pages/Auction/${domain}" target="_blank" rel="noopener" class="btn btn-warn">NameJet</a>
@@ -319,39 +329,45 @@ function getExpiryInfo(isoDate) {
     
     if (diffDays < 0) {
       const daysExpired = Math.abs(diffDays);
-      let stage, action, className;
+      let stage, action, className, headline;
       
       if (daysExpired <= 30) {
+        headline = 'Expired';
         stage = 'Grace period';
-        action = 'Owner can still renew cheaply';
+        action = 'Owner can still renew';
         className = 'expiry-soon';
       } else if (daysExpired <= 60) {
+        headline = 'Redemption Period';
         stage = 'Redemption period';
-        action = 'Owner can reclaim but expensive (~$100-200)';
+        action = 'Expensive to reclaim · likely abandoned';
         className = 'expiry-soon';
       } else if (daysExpired <= 75) {
+        headline = 'Pending Delete';
         stage = 'Pending delete';
-        action = 'About to drop - backorder now!';
+        action = 'Cannot be renewed · dropping soon';
         className = 'expiry-expired';
       } else {
-        stage = 'Likely dropped';
-        action = 'May be available - try to register';
-        className = 'expiry-expired';
+        headline = 'Expiry Unresolved';
+        stage = 'Past drop window';
+        action = 'Registry hasn\'t released it yet';
+        className = 'expiry-healthy';
       }
       
       return { 
         text: `${daysExpired} days ago`, 
         class: className,
+        headline,
         stage,
         action,
-        daysExpired
+        daysExpired,
+        isExpired: true
       };
     } else if (diffDays <= 30) {
-      return { text: `${diffDays} days`, class: 'expiry-soon', stage: 'Active', action: 'Auto-renew likely' };
+      return { text: `${diffDays} days`, class: 'expiry-soon', headline: 'Registered', stage: 'Active', action: 'Expires soon' };
     } else if (diffDays <= 90) {
-      return { text: `${diffDays} days`, class: 'expiry-soon', stage: 'Active', action: 'Not expiring soon' };
+      return { text: `${diffDays} days`, class: 'expiry-soon', headline: 'Registered', stage: 'Active', action: 'Not expiring soon' };
     } else {
-      return { text: `${diffDays} days`, class: 'expiry-healthy', stage: 'Active', action: 'Healthy' };
+      return { text: `${diffDays} days`, class: 'expiry-healthy', headline: 'Registered', stage: 'Active', action: 'Healthy' };
     }
   } catch { return null; }
 }
