@@ -477,13 +477,26 @@
       const res = await fetch(`https://rdap.org/domain/${domain}`, { cache: 'no-store' });
       if (res.status === 404) return { type: 'available' };
       if (!res.ok) {
-        return { type: 'error', message: `Registry responded with status ${res.status}` };
+        return { type: 'error', message: describeRdapFailure(res.status) };
       }
       const data = await res.json();
       return { type: 'registered', data };
     } catch (err) {
-      return { type: 'error', message: 'Could not reach RDAP registry. Try again later.' };
+      const aborted = err?.name === 'AbortError';
+      return {
+        type: 'error',
+        message: aborted
+          ? 'RDAP request timed out. Please try again.'
+          : 'Could not reach RDAP registry. Check your connection and retry.'
+      };
     }
+  }
+
+  function describeRdapFailure(status) {
+    if (status === 429) return 'RDAP registry rate-limited the request. Try again in a moment.';
+    if (status === 400) return 'RDAP registry rejected the query. Double-check the domain name.';
+    if (status >= 500) return 'RDAP registry is unavailable right now. Please try again later.';
+    return `RDAP registry returned status ${status}.`;
   }
 
   async function loadRdapRegistry() {
