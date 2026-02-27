@@ -256,6 +256,91 @@
       word-break: break-all;
     }
 
+    .detail-val.expiry-soon { color: var(--danger); }
+    .detail-val.expiry-healthy { color: var(--accent); }
+    .detail-val.expiry-expired { color: var(--danger); font-weight: 700; }
+
+    .expiry-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .expiry-badge.expiry-soon {
+      background: var(--danger-dim);
+      color: var(--danger);
+      border: 1px solid rgba(255,94,94,0.3);
+    }
+
+    .expiry-badge.expiry-healthy {
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid rgba(126,232,162,0.3);
+    }
+
+    .expiry-badge.expiry-expired {
+      background: var(--danger-dim);
+      color: var(--danger);
+      border: 1px solid rgba(255,94,94,0.5);
+      font-size: 0.8rem;
+    }
+
+    .dns-loading {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dns-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .dns-row:last-child { border-bottom: none; }
+
+    .dns-type {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+
+    .dns-value {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--text);
+      text-align: right;
+      word-break: break-all;
+    }
+
+    .dns-badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-family: var(--mono);
+      font-size: 0.6rem;
+      margin-left: 6px;
+    }
+
+    .dns-badge.active {
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+
     /* Wayback section */
     .wayback-thumb {
       width: 100%;
@@ -268,15 +353,18 @@
       align-items: center;
       justify-content: center;
       position: relative;
+      cursor: pointer;
+      transition: border-color 0.2s ease;
     }
 
-    .wayback-thumb iframe {
-      width: 200%;
-      height: 200%;
-      transform: scale(0.5);
-      transform-origin: top left;
-      border: none;
-      pointer-events: none;
+    .wayback-thumb:hover {
+      border-color: var(--accent);
+    }
+
+    .wayback-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
 
     .wayback-thumb .thumb-placeholder {
@@ -477,6 +565,10 @@
             <!-- filled dynamically -->
           </div>
         </div>
+
+        <div class="registrar-links" id="forSaleLinks" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+          <!-- filled dynamically for registered domains -->
+        </div>
       </div>
 
       <!-- Wayback Card -->
@@ -494,6 +586,19 @@
         </div>
 
         <div class="wayback-meta" id="waybackMeta"></div>
+      </div>
+
+      <!-- DNS Card -->
+      <div class="card" id="dnsCard" style="margin-top:16px">
+        <div class="card-header">
+          <div class="card-icon" style="background:rgba(100,149,237,0.08)">🌐</div>
+          <div class="card-title">DNS Records</div>
+        </div>
+        <div id="dnsContent">
+          <div class="dns-loading">
+            <span class="loader"></span> Checking DNS...
+          </div>
+        </div>
       </div>
     </div>
 
