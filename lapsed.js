@@ -3,6 +3,7 @@
   const domainInfo = createDomainInfo(params);
   const state = { historyStatus: null, copyTimeout: null };
   let rdapRegistry = new Set();
+  let sessionActive = true;
 
   const RDAP_BOOTSTRAP_URL = 'https://data.iana.org/rdap/dns.json';
   const RDAP_BOOTSTRAP_CACHE_KEY = 'rdapBootstrapCache';
@@ -48,6 +49,8 @@
   function init() {
     renderDomain();
     bindInteractions();
+    window.addEventListener('beforeunload', markInactive, { once: true });
+    window.addEventListener('pagehide', markInactive, { once: true });
     return loadRdapRegistry().then((registry) => {
       rdapRegistry = registry;
       runLookups();
@@ -75,10 +78,12 @@
 
   function copyDomain() {
     navigator.clipboard.writeText(domainInfo.ascii).then(() => {
+      if (!isActive()) return;
       ui.copyHint.textContent = 'Copied!';
       ui.copyHint.classList.add('copied');
       clearTimeout(state.copyTimeout);
       state.copyTimeout = setTimeout(() => {
+        if (!isActive()) return;
         ui.copyHint.textContent = 'Click to copy';
         ui.copyHint.classList.remove('copied');
       }, 2000);
@@ -86,12 +91,14 @@
   }
 
   async function checkRDAP() {
+    if (!isActive()) return;
     if (!hasRdapCoverage(domainInfo.tld)) {
       renderNoRdap(domainInfo.tld);
       return;
     }
 
     const snapshot = await fetchRdapOrg(domainInfo.ascii);
+    if (!isActive()) return;
 
     if (snapshot.type === 'available') {
       renderAvailability();
@@ -280,14 +287,16 @@
   }
 
   async function checkWayback(domain) {
+    if (!isActive()) return;
     try {
       const res = await fetch(`https://archive.org/wayback/available?url=${domain}`);
       const data = await res.json();
       const snap = data?.archived_snapshots?.closest;
-      if (!snap?.available) return;
+      if (!snap?.available || !isActive()) return;
       const ts = snap.timestamp;
       const date = `${ts.slice(0, 4)}-${ts.slice(4, 6)}-${ts.slice(6, 8)}`;
       const url = `https://web.archive.org/web/${ts}/https://${domain}`;
+      if (!isActive()) return;
       renderWayback(date, url);
     } catch (e) {
       // ignore
@@ -300,6 +309,7 @@
 
     await Promise.all(types.map(async (type) => {
       try {
+        if (!isActive()) return;
         const res = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${type}`, {
           headers: { 'Accept': 'application/dns-json' }
         });
@@ -312,7 +322,7 @@
       }
     }));
 
-    if (!Object.keys(results).length) return;
+    if (!isActive() || !Object.keys(results).length) return;
 
     ui.dnsSection.style.display = '';
     ui.dnsTable.innerHTML = Object.entries(results).map(([type, values]) =>
@@ -466,6 +476,16 @@
       acc[id] = document.getElementById(id);
       return acc;
     }, {});
+  }
+
+  function markInactive() {
+    if (!sessionActive) return;
+    sessionActive = false;
+    clearTimeout(state.copyTimeout);
+  }
+
+  function isActive() {
+    return sessionActive;
   }
 
   function hasRdapCoverage(tld) {
