@@ -2,6 +2,11 @@
   const params = new URLSearchParams(window.location.search);
   const domainInfo = createDomainInfo(params);
   const state = { historyStatus: null, copyTimeout: null };
+  let rdapRegistry = new Set();
+
+  const RDAP_BOOTSTRAP_URL = 'https://data.iana.org/rdap/dns.json';
+  const RDAP_BOOTSTRAP_CACHE_KEY = 'rdapBootstrapCache';
+  const RDAP_BOOTSTRAP_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
 
   const ui = mapElements([
     'domainDisplay', 'copyHint', 'retryBtn', 'statusDot', 'statusHeadline',
@@ -39,12 +44,14 @@
     ]
   };
 
-  init();
-
+  init().catch((err) => console.error('Failed to initialize Lapsed:', err));
   function init() {
     renderDomain();
     bindInteractions();
-    runLookups();
+    return loadRdapRegistry().then((registry) => {
+      rdapRegistry = registry;
+      runLookups();
+    });
   }
 
   function runLookups() {
@@ -79,15 +86,15 @@
   }
 
   async function checkRDAP() {
-    const snapshot = await fetchRegistrationSnapshot(domainInfo.ascii, domainInfo.tld);
-
-    if (snapshot.type === 'available') {
-      renderAvailability();
+    if (!hasRdapCoverage(domainInfo.tld)) {
+      renderNoRdap(domainInfo.tld);
       return;
     }
 
-    if (snapshot.type === 'warn') {
-      renderTldWarning(snapshot.tld);
+    const snapshot = await fetchRdapOrg(domainInfo.ascii);
+
+    if (snapshot.type === 'available') {
+      renderAvailability();
       return;
     }
 
@@ -106,36 +113,18 @@
     renderRegistered(snapshot.data);
   }
 
-  async function fetchRegistrationSnapshot(domain, tld) {
-    try {
-      const rdap = await fetch(`https://rdap.org/domain/${domain}`);
-      if (rdap.status === 404) {
-        const alt = await tryAlternativeRDAP(domain, tld);
-        if (alt) return { type: 'registered', data: alt };
-        const warn = getTLDWarning(tld);
-        return warn ? { type: 'warn', tld: warn } : { type: 'available' };
-      }
-      if (!rdap.ok) throw new Error('RDAP error');
-      return { type: 'registered', data: await rdap.json() };
-    } catch (err) {
-      const whois = await tryWhoisFallback(domain);
-      if (whois) return { type: 'registered', data: whois };
-      return { type: 'error', message: 'Could not reach domain registry. Try again later.' };
-    }
-  }
-
   function renderAvailability() {
     setStatus('available', 'Available', 'No registration found in the registry');
     syncHistoryStatus('available');
     showRegisterLinks();
   }
 
-  function renderTldWarning(tld) {
-    ui.rdapWarn.textContent = `RDAP coverage for .${tld} is incomplete — this result may be inaccurate. Verify manually before registering.`;
+  function renderNoRdap(tld) {
+    const suffix = tld ? `.${tld}` : 'this TLD';
+    ui.rdapWarn.textContent = `No RDAP endpoint is published for ${suffix}. Please verify availability directly with the registry.`;
     ui.rdapWarn.style.display = '';
-    setStatus('error', 'Unknown', `Registry returned no data for .${tld}`);
+    setStatus('error', 'RDAP unavailable', `Registry for ${suffix} does not expose RDAP data.`);
     syncHistoryStatus('error');
-    showRegisterLinks();
   }
 
   function renderRegistered(data) {
@@ -403,60 +392,6 @@
     return `<tr class="${cls}"><td>${key}</td><td>${value}</td></tr>`;
   }
 
-  function getTLDWarning(tld) {
-    const knownPartial = new Set(['co', 'tk', 'ml', 'ga', 'cf', 'gq', 'pw', 'cc', 'tv', 'ws', 'nu', 'ms', 'sc', 'vc', 'dm', 'ag', 'ai', 'sh', 'ac']);
-    const commonGTLDs = new Set(['info', 'name', 'mobi', 'jobs', 'aero', 'coop', 'museum', 'travel']);
-    if (knownPartial.has(tld?.toLowerCase() || '')) return tld;
-    if (tld && tld.length > 3 && !commonGTLDs.has(tld.toLowerCase())) return tld;
-    return null;
-  }
-
-  async function tryAlternativeRDAP(domain, tld) {
-    const altServers = {
-      'co': 'https://rdap.centralnic.com/domain/',
-      'io': 'https://rdap.nic.io/domain/',
-      'app': 'https://rdap.nic.google/domain/',
-      'dev': 'https://rdap.nic.google/domain/',
-      'page': 'https://rdap.nic.google/domain/',
-      'ai': 'https://rdap.nic.ai/domain/'
-    };
-    const server = altServers[tld?.toLowerCase() || ''];
-    if (!server) return null;
-    try {
-      const res = await fetch(`${server}${domain}`);
-      if (res.ok) return await res.json();
-    } catch (e) {
-      // ignore
-    }
-    return null;
-  }
-
-  async function tryWhoisFallback(domain) {
-    try {
-      const res = await fetch(`https://whois.iana.org/${domain}`);
-      if (!res.ok) return null;
-      const text = await res.text();
-      const whois = {};
-      for (const line of text.split('\n')) {
-        const [key, ...vals] = line.split(':');
-        if (!key || !vals.length) continue;
-        const value = vals.join(':').trim();
-        const k = key.trim().toLowerCase();
-        if (k === 'created') whois.createdDate = value;
-        if (k === 'expires') whois.expiryDate = value;
-        if (k === 'registrar') whois.registrar = value;
-        if (k === 'status') {
-          whois.status = whois.status || [];
-          whois.status.push(value);
-        }
-      }
-      if (whois.createdDate || whois.expiryDate || whois.registrar) return { whois, events: [] };
-    } catch (e) {
-      // ignore
-    }
-    return null;
-  }
-
   function formatDate(iso, utc = false) {
     if (!iso) return '';
     try {
@@ -531,5 +466,84 @@
       acc[id] = document.getElementById(id);
       return acc;
     }, {});
+  }
+
+  function hasRdapCoverage(tld) {
+    return !!(tld && rdapRegistry.has(tld.toLowerCase()));
+  }
+
+  async function fetchRdapOrg(domain) {
+    try {
+      const res = await fetch(`https://rdap.org/domain/${domain}`, { cache: 'no-store' });
+      if (res.status === 404) return { type: 'available' };
+      if (!res.ok) {
+        return { type: 'error', message: `Registry responded with status ${res.status}` };
+      }
+      const data = await res.json();
+      return { type: 'registered', data };
+    } catch (err) {
+      return { type: 'error', message: 'Could not reach RDAP registry. Try again later.' };
+    }
+  }
+
+  async function loadRdapRegistry() {
+    const cached = await getCachedBootstrap();
+    if (cached && !isBootstrapStale(cached.fetchedAt)) {
+      return buildRdapSet(cached.data);
+    }
+
+    const fetched = await fetchBootstrapRegistry();
+    if (fetched) {
+      await saveBootstrapCache(fetched);
+      return buildRdapSet(fetched.data);
+    }
+
+    if (cached) return buildRdapSet(cached.data);
+    return new Set();
+  }
+
+  function isBootstrapStale(timestamp) {
+    return !timestamp || (Date.now() - timestamp) > RDAP_BOOTSTRAP_TTL;
+  }
+
+  function getCachedBootstrap() {
+    if (!chrome?.storage?.local) return Promise.resolve(null);
+    return new Promise(resolve => {
+      chrome.storage.local.get([RDAP_BOOTSTRAP_CACHE_KEY], (data) => {
+        resolve(data[RDAP_BOOTSTRAP_CACHE_KEY] || null);
+      });
+    });
+  }
+
+  function saveBootstrapCache(payload) {
+    if (!chrome?.storage?.local) return Promise.resolve();
+    return new Promise(resolve => {
+      chrome.storage.local.set({ [RDAP_BOOTSTRAP_CACHE_KEY]: payload }, () => resolve());
+    });
+  }
+
+  async function fetchBootstrapRegistry() {
+    try {
+      const res = await fetch(RDAP_BOOTSTRAP_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Failed to fetch RDAP bootstrap');
+      const json = await res.json();
+      return { data: json, fetchedAt: Date.now() };
+    } catch (err) {
+      console.error('Unable to fetch RDAP bootstrap:', err);
+      return null;
+    }
+  }
+
+  function buildRdapSet(json) {
+    const set = new Set();
+    const services = json?.services || [];
+    for (const entry of services) {
+      const tlds = entry?.[0] || [];
+      tlds.forEach(tld => {
+        if (!tld) return;
+        set.add(tld.toLowerCase());
+      });
+    }
+    return set;
   }
 })();

@@ -10,11 +10,7 @@
   ],
   "host_permissions": [
     "https://rdap.org/*",
-    "https://rdap.centralnic.com/*",
-    "https://rdap.nic.io/*",
-    "https://rdap.nic.google/*",
-    "https://rdap.nic.ai/*",
-    "https://whois.iana.org/*",
+    "https://data.iana.org/*",
     "https://archive.org/*",
     "https://cloudflare-dns.com/*"
   ],
