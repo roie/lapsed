@@ -240,18 +240,36 @@ async function checkWayback(domain) {
     if (snap && snap.available) {
       const ts = snap.timestamp;
       const year = ts.slice(0, 4), month = ts.slice(4, 6), day = ts.slice(6, 8);
-      // Force https to avoid Wayback redirecting to http
+      const dateStr = `${year}-${month}-${day}`;
       const waybackUrl = `https://web.archive.org/web/${ts}/https://${domain}`;
+      
+      // Try to get snapshot count
+      let snapshotCount = '';
+      try {
+        const countRes = await fetch(`https://web.archive.org/cdx/search/cdx?url=${domain}&output=json&filter=statuscode:200&limit=1`);
+        if (countRes.ok) {
+          const countData = await countRes.json();
+          if (countData.length > 1) {
+            const total = countData.length - 1; // subtract header row
+            snapshotCount = total > 1000 ? '1000+' : total;
+          }
+        }
+      } catch (e) {
+        // Ignore count fetch error
+      }
       
       thumb.innerHTML = `
         <div class="thumb-placeholder" id="waybackClickable">
           <div class="emoji">📜</div>
-          <div style="font-size:0.8rem">Archived on<br><span>${year}-${month}-${day}</span></div>
+          <div style="font-size:0.8rem">Archived<br><span style="color:var(--accent)">${dateStr}</span></div>
+          ${snapshotCount ? `<div style="font-size:0.65rem;color:var(--muted);margin-top:4px">${snapshotCount} total snapshots</div>` : ''}
           <div class="btn btn-warn" style="margin-top:10px">View Snapshot →</div>
         </div>`;
       thumb.addEventListener('click', () => window.open(waybackUrl, '_blank'));
       meta.innerHTML = `
-        <div class="wayback-date">Wayback Machine snapshot found</div>
+        <div class="wayback-date">
+          <span style="color:var(--accent)">✓</span> Snapshot from ${dateStr}
+        </div>
         <a href="https://web.archive.org/web/*/https://${domain}" target="_blank" rel="noopener" class="btn btn-ghost">View all →</a>
       `;
       return;
