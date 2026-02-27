@@ -498,7 +498,15 @@
       return buildRdapSet(fetched.data);
     }
 
-    if (cached) return buildRdapSet(cached.data);
+    if (cached) {
+      console.warn('Using stale RDAP bootstrap cache.');
+      ui.rdapWarn.textContent = 'Network issue while refreshing RDAP coverage; using cached data.';
+      ui.rdapWarn.style.display = '';
+      return buildRdapSet(cached.data);
+    }
+
+    ui.rdapWarn.textContent = 'Unable to load RDAP coverage data. Availability checks may be incomplete.';
+    ui.rdapWarn.style.display = '';
     return new Set();
   }
 
@@ -524,7 +532,10 @@
 
   async function fetchBootstrapRegistry() {
     try {
-      const res = await fetch(RDAP_BOOTSTRAP_URL, { cache: 'no-store' });
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(RDAP_BOOTSTRAP_URL, { cache: 'no-store', signal: controller.signal });
+      clearTimeout(timeout);
       if (!res.ok) throw new Error('Failed to fetch RDAP bootstrap');
       const json = await res.json();
       return { data: json, fetchedAt: Date.now() };
