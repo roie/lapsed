@@ -188,7 +188,14 @@
 
     .recent-status.available  { background: var(--positive); }
     .recent-status.registered { background: var(--danger); }
-    .recent-status.expired    { background: var(--warn); }
+    .recent-status.expired    { background: var(--danger); }
+    .recent-status.error      { background: var(--muted); }
+    .recent-status.pending    { background: var(--warn); animation: pulse 1.4s ease infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
 
     /* Footer */
     .footer {

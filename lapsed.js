@@ -1,7 +1,7 @@
 (() => {
   const params = new URLSearchParams(window.location.search);
   const domainInfo = createDomainInfo(params);
-  const state = { historyStatus: null, copyTimeout: null };
+  const state = { historyStatus: null, historyLabel: null, copyTimeout: null };
   let rdapRegistry = new Set();
   let sessionActive = true;
 
@@ -107,13 +107,13 @@
 
     if (snapshot.type === 'error') {
       setStatus('error', 'Lookup failed', snapshot.message);
-      syncHistoryStatus('error');
+      syncHistoryStatus('error', 'Lookup failed');
       return;
     }
 
     if (!snapshot.data) {
       setStatus('error', 'No data', 'Could not retrieve domain information.');
-      syncHistoryStatus('error');
+      syncHistoryStatus('error', 'No data');
       return;
     }
 
@@ -122,7 +122,7 @@
 
   function renderAvailability() {
     setStatus('available', 'Available', 'No registration found in the registry');
-    syncHistoryStatus('available');
+    syncHistoryStatus('available', 'Available');
     showRegisterLinks();
   }
 
@@ -131,7 +131,7 @@
     ui.rdapWarn.textContent = `No RDAP endpoint is published for ${suffix}. Please verify availability directly with the registry.`;
     ui.rdapWarn.style.display = '';
     setStatus('error', 'RDAP unavailable', `Registry for ${suffix} does not expose RDAP data.`);
-    syncHistoryStatus('error');
+    syncHistoryStatus('error', 'RDAP unavailable');
   }
 
   function renderRegistered(data) {
@@ -143,7 +143,7 @@
     const context = buildStatusContext(statuses, expiryInfo);
 
     setStatus('registered', context.headline, context.subtext);
-    syncHistoryStatus(context.historyBucket);
+    syncHistoryStatus(context.historyBucket, context.headline);
 
     renderRdapTable({ data, statuses, created, updated, expires, expiryInfo });
     renderActionSection({ context, expires, expiryInfo });
@@ -232,7 +232,7 @@
     if (alreadyDropped) {
       const daysAgo = Math.floor((today - estimatedDrop) / 86400000);
       setStatus('registered', 'Past Drop Window', 'Estimated drop date has passed - may already be available');
-      syncHistoryStatus('expired');
+      syncHistoryStatus('expired', 'Past Drop Window');
       ui.actionLabel.textContent = 'May have already dropped - check now';
       ui.dropDate.textContent = `Estimated drop was ${formatDate(estimatedDrop.toISOString(), true)} (${daysAgo}d ago)${isEstimate ? ' - estimated' : ''}`;
       ui.actionLinks.innerHTML = buildLinks('register') + buildLinks('dropAuction');
@@ -350,15 +350,30 @@
     ui.statusSub.innerHTML = subtext || '';
   }
 
-  function syncHistoryStatus(status) {
+  function syncHistoryStatus(status, label) {
     const normalized = linkButtonStatus(status);
-    if (!normalized || state.historyStatus === normalized) return;
+    if (!normalized) return;
+    const effectiveLabel = label || formatStatusLabel(normalized);
+    const sameStatus = state.historyStatus === normalized;
+    const sameLabel = state.historyLabel === effectiveLabel;
+    if (sameStatus && sameLabel) return;
     state.historyStatus = normalized;
+    state.historyLabel = effectiveLabel;
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
     try {
-      chrome.runtime.sendMessage({ type: 'lapsedStatus', domain: domainInfo.ascii, status: normalized });
+      chrome.runtime.sendMessage({ type: 'lapsedStatus', domain: domainInfo.ascii, status: normalized, label: effectiveLabel });
     } catch (e) {
       // ignore
+    }
+  }
+
+  function formatStatusLabel(status) {
+    switch (status) {
+      case 'available': return 'Available';
+      case 'registered': return 'Registered';
+      case 'expired': return 'Expired';
+      case 'error':
+      default: return 'Unknown';
     }
   }
 

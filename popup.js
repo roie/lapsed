@@ -2,10 +2,12 @@
 
 (() => {
   const ui = mapElements(['domainInput', 'checkBtn', 'recentList']);
-  const STATUS_CLASS = {
-    available: 'available',
-    registered: 'registered',
-    expired: 'expired'
+  const STATUS_META = {
+    available: { class: 'available', label: 'Available' },
+    registered: { class: 'registered', label: 'Registered' },
+    expired: { class: 'expired', label: 'Expired' },
+    error: { class: 'error', label: 'RDAP error' },
+    pending: { class: 'pending', label: 'Checking' }
   };
 
   init();
@@ -59,14 +61,17 @@
 
   function renderHistoryItem(item) {
     const ago = timeAgo(item.ts);
-    const statusClass = STATUS_CLASS[item.status] || '';
+    const meta = STATUS_META[item.status] || {};
+    const statusClass = meta.class || '';
+    const statusLabel = item.statusLabel || meta.label || '';
     const safeUrl = item.url || '';
+    const tooltip = statusLabel ? `title="${statusLabel}" aria-label="${statusLabel}"` : '';
     return `
       <div class="recent-item" data-domain="${item.domain}" data-url="${safeUrl}">
         <span class="recent-domain">${item.domain}</span>
         <span class="recent-meta">
           <span class="recent-time">${ago}</span>
-          <span class="recent-status ${statusClass}"></span>
+          <span class="recent-status ${statusClass}" ${tooltip}></span>
         </span>
       </div>
     `;

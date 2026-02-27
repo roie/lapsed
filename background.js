@@ -20,7 +20,7 @@ chrome.webNavigation.onErrorOccurred.addListener((details) => {
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.type !== 'lapsedStatus') return;
   if (!message.domain) return;
-  updateFailureHistoryStatus(message.domain, message.status)
+  updateFailureHistoryStatus(message.domain, message.status, message.label)
     .catch(err => console.error('Failed to sync status from lapsed page:', err));
 });
 
@@ -35,7 +35,8 @@ async function handleNavigationError(details) {
     domain,
     url: details.url,
     ts: Date.now(),
-    status: 'unknown'
+    status: 'pending',
+    statusLabel: 'Checking'
   });
 
   chrome.tabs.update(details.tabId, {
@@ -53,7 +54,7 @@ async function prependToHistory(entry) {
   await chrome.storage.local.set({ [STORAGE_KEY]: filtered.slice(0, HISTORY_LIMIT) });
 }
 
-async function updateFailureHistoryStatus(domain, status) {
+async function updateFailureHistoryStatus(domain, status, label) {
   const normalized = normalizeStatus(status);
   if (!normalized) return;
 
@@ -64,12 +65,23 @@ async function updateFailureHistoryStatus(domain, status) {
   if (history[idx].status === normalized) return;
 
   history[idx].status = normalized;
+  history[idx].statusLabel = label || defaultStatusLabel(normalized);
   await chrome.storage.local.set({ [STORAGE_KEY]: history });
 }
 
 function normalizeStatus(status) {
   if (!status || !STATUS_BUCKETS.has(status)) return null;
   return status;
+}
+
+function defaultStatusLabel(status) {
+  switch (status) {
+    case 'available': return 'Available';
+    case 'registered': return 'Registered';
+    case 'expired': return 'Expired';
+    case 'error':
+    default: return 'Unknown';
+  }
 }
 
 function isDomainError(error) {
