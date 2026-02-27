@@ -227,7 +227,8 @@ async function checkWayback(domain) {
   const meta = document.getElementById('waybackMeta');
 
   // Clear and show loading
-  thumb.innerHTML = `<div class="thumb-placeholder"><div class="emoji">⏳</div><div>Checking...</div></div>`;
+  thumb.innerHTML = `<div class="thumb-placeholder" id="waybackPlaceholder"><div class="emoji">⏳</div><div>Checking...</div></div>`;
+  thumb.id = 'waybackContainer';
   meta.innerHTML = '';
 
   // Try Wayback Machine
@@ -242,11 +243,12 @@ async function checkWayback(domain) {
       const waybackUrl = `https://web.archive.org/web/${ts}/${domain}`;
       
       thumb.innerHTML = `
-        <div class="thumb-placeholder" style="cursor:pointer" onclick="window.open('${waybackUrl}', '_blank')">
+        <div class="thumb-placeholder" id="waybackClickable">
           <div class="emoji">📜</div>
           <div style="font-size:0.8rem">Archived on<br><span>${year}-${month}-${day}</span></div>
           <div class="btn btn-warn" style="margin-top:10px">View Snapshot →</div>
         </div>`;
+      thumb.addEventListener('click', () => window.open(waybackUrl, '_blank'));
       meta.innerHTML = `
         <div class="wayback-date">Wayback Machine snapshot found</div>
         <a href="https://web.archive.org/web/*/${domain}" target="_blank" rel="noopener" class="btn btn-ghost">View all →</a>
