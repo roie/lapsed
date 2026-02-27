@@ -16,7 +16,7 @@
     "https://rdap.nic.ai/*",
     "https://whois.iana.org/*",
     "https://archive.org/*",
-    "https://dns.google/*"
+    "https://cloudflare-dns.com/*"
   ],
   "background": {
     "service_worker": "background.js"

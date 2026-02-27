@@ -4,37 +4,26 @@ const params = new URLSearchParams(window.location.search);
 const rawDomain = params.get('domain') || 'unknown.com';
 const originalUrl = params.get('originalUrl') || ('https://' + rawDomain);
 
-// ── Punycode decode for display ──────────────────────────────
-// Convert xn-- encoded domains to unicode for display only
-// Keep rawDomain for all API calls (registries expect ACE form)
-function decodePunycode(domain) {
-  try {
-    // Use URL API to decode — works natively in modern browsers
-    const url = new URL('https://' + domain);
-    return url.hostname; // browsers auto-decode punycode in hostname
-  } catch {
-    return domain;
-  }
+// Punycode decode for display only — keep ASCII for all API calls
+function decodePunycode(d) {
+  try { return new URL('https://' + d).hostname; } catch { return d; }
 }
 
 const displayDomain = decodePunycode(rawDomain);
-const domain = rawDomain; // use ASCII form for all lookups
-
+const domain = rawDomain;
 const domainParts = domain.split('.');
 const tld = domainParts.length > 1 ? domainParts.slice(1).join('.') : '';
-const ext = tld ? '.' + tld : '';
 
-// Display domain (decoded if punycode)
 const displayParts = displayDomain.split('.');
 const displayName = displayParts[0];
-const displayExt = displayParts.length > 1 ? '.' + displayParts.slice(1).join('.') : ext;
+const displayExt = displayParts.length > 1 ? '.' + displayParts.slice(1).join('.') : (tld ? '.' + tld : '');
 
 document.getElementById('domainDisplay').innerHTML =
   `${displayName}<span class="ext">${displayExt}</span>`;
 document.title = `Lapsed · ${displayDomain}`;
 document.getElementById('retryBtn').onclick = () => { window.location.href = originalUrl; };
 
-// ── Copy domain on click ─────────────────────────────────────
+// Copy domain on click / keyboard
 const domainEl = document.getElementById('domainDisplay');
 const copyHint = document.getElementById('copyHint');
 let copyTimeout = null;
@@ -54,22 +43,19 @@ function copyDomain() {
   });
 }
 
-// ── TLD warning — only show on genuine uncertainty ───────────
-// Only warn on 404 result, not when RDAP returned real data
+// TLD warning — only on genuine 404 uncertainty
 function getTLDWarning(tld) {
-  // ccTLDs and new gTLDs with known incomplete RDAP
   const knownPartial = new Set([
     'co', 'tk', 'ml', 'ga', 'cf', 'gq', 'pw', 'cc', 'tv', 'ws',
     'nu', 'ms', 'sc', 'vc', 'dm', 'ag', 'ai', 'sh', 'ac'
   ]);
   if (knownPartial.has(tld.toLowerCase())) return tld;
-  // New gTLDs (length > 3) often have partial coverage
   const commonGTLDs = new Set(['info', 'name', 'mobi', 'jobs', 'aero', 'coop', 'museum', 'travel']);
   if (tld.length > 3 && !commonGTLDs.has(tld.toLowerCase())) return tld;
   return null;
 }
 
-// ── Status helpers ───────────────────────────────────────────
+// Status
 function setStatus(type, headline, sub) {
   document.getElementById('statusDot').className = `status-dot ${type}`;
   document.getElementById('statusHeadline').className = `status-headline ${type}`;
@@ -77,25 +63,21 @@ function setStatus(type, headline, sub) {
   document.getElementById('statusSub').innerHTML = sub || '';
 }
 
-// ── RDAP ─────────────────────────────────────────────────────
+// RDAP
 async function checkRDAP(domain) {
   let data = null;
-  let got404 = false;
 
   try {
     const res = await fetch(`https://rdap.org/domain/${domain}`);
-
     if (res.status === 404) {
-      got404 = true;
       const alt = await tryAlternativeRDAP(domain);
       if (alt) {
         data = alt;
       } else {
-        // Only show TLD warning when we actually got 404 and TLD is suspect
         const warnTLD = getTLDWarning(tld);
         if (warnTLD) {
           const warnEl = document.getElementById('rdapWarn');
-          warnEl.textContent = `RDAP coverage for .${warnTLD} is incomplete. This result may be inaccurate — verify manually before registering.`;
+          warnEl.textContent = `RDAP coverage for .${warnTLD} is incomplete — this result may be inaccurate. Verify manually before registering.`;
           warnEl.style.display = '';
           setStatus('error', 'Unknown', `Registry returned no data for .${warnTLD}`);
         } else {
@@ -111,20 +93,15 @@ async function checkRDAP(domain) {
     }
   } catch (e) {
     const whois = await tryWhoisFallback(domain);
-    if (whois) {
-      data = whois;
-    } else {
+    if (whois) { data = whois; }
+    else {
       setStatus('error', 'Lookup failed', 'Could not reach domain registry. Try again later.');
       return;
     }
   }
 
-  if (!data) {
-    setStatus('error', 'No data', 'Could not retrieve domain information.');
-    return;
-  }
+  if (!data) { setStatus('error', 'No data', 'Could not retrieve domain information.'); return; }
 
-  // ── Expiry + status logic ────────────────────────────────
   const expires = data.events?.find(e => e.eventAction === 'expiration')?.eventDate;
   const expiryInfo = getExpiryInfo(expires);
   const statuses = data.status || [];
@@ -135,7 +112,6 @@ async function checkRDAP(domain) {
   const rdapRedemption = statuses.some(s => s.toLowerCase().includes('redemption'));
 
   let headline, sub;
-
   if (hasClientHold) {
     headline = 'On Hold';
     sub = 'Suspended by registrar · owner may have billing issues';
@@ -144,14 +120,10 @@ async function checkRDAP(domain) {
     sub = 'Suspended by registry';
   } else if (rdapPendingDelete || (expiryInfo?.isExpired && expiryInfo.daysExpired > 60)) {
     headline = 'Pending Delete';
-    sub = expiryInfo
-      ? `Expired ${expiryInfo.daysExpired} days ago · cannot be renewed · dropping soon`
-      : 'Cannot be renewed · dropping soon';
+    sub = expiryInfo ? `Expired ${expiryInfo.daysExpired} days ago · cannot be renewed · dropping soon` : 'Cannot be renewed · dropping soon';
   } else if (rdapRedemption || (expiryInfo?.isExpired && expiryInfo.daysExpired > 30)) {
     headline = 'Redemption Period';
-    sub = expiryInfo
-      ? `Expired ${expiryInfo.daysExpired} days ago · expensive to reclaim, likely abandoned`
-      : 'Expensive to reclaim';
+    sub = expiryInfo ? `Expired ${expiryInfo.daysExpired} days ago · expensive to reclaim, likely abandoned` : 'Expensive to reclaim';
   } else if (expiryInfo?.isExpired) {
     headline = 'Expired';
     sub = `Expired ${expiryInfo.daysExpired} days ago · owner can still renew`;
@@ -162,12 +134,10 @@ async function checkRDAP(domain) {
     headline = 'Registered';
     sub = expires ? `Valid until ${formatDate(expires)}` : 'Owned and registered';
   }
-
   setStatus('registered', headline, sub);
 
-  // ── RDAP table ───────────────────────────────────────────
+  // RDAP table
   const rows = [];
-
   const registrant = data.entities?.find(e => e.roles?.includes('registrant'));
   if (registrant) {
     const vcard = registrant.vcardArray?.[1];
@@ -196,7 +166,6 @@ async function checkRDAP(domain) {
     if (expiryInfo?.isExpired) cls += expiryInfo.daysExpired > 30 ? ' expiry-danger' : ' expiry-warn';
     else if (expiryInfo?.daysUntil <= 30) cls += ' expiry-warn';
     else cls += ' expiry-ok';
-
     const rel = relativeTime(expires);
     const label = expiryInfo?.isExpired
       ? `${formatDate(expires)}  (${expiryInfo.daysExpired}d ago)`
@@ -208,6 +177,7 @@ async function checkRDAP(domain) {
     const rel = relativeTime(updated);
     rows.push(['Updated', `${formatDate(updated)}  (${rel})`, '']);
   }
+
   if (statuses.length) rows.push(['Status', statuses.slice(0, 3).join(', '), '']);
 
   const ns = data.nameservers?.slice(0, 3).map(n => n.ldhName?.toLowerCase()).filter(Boolean);
@@ -227,7 +197,7 @@ async function checkRDAP(domain) {
     ).join('');
   }
 
-  // ── Action links ─────────────────────────────────────────
+  // Action section
   const isDropping = rdapPendingDelete || (expiryInfo?.isExpired && expiryInfo.daysExpired > 60);
   const isExpired = expiryInfo?.isExpired && !isDropping;
 
@@ -239,36 +209,40 @@ async function checkRDAP(domain) {
   actionSection.style.display = '';
 
   if (isDropping) {
-    actionLabel.textContent = 'Domain dropping soon - backorder';
-
     if (expires) {
       const estimatedDrop = new Date(new Date(expires).getTime() + 75 * 86400000);
       const isEstimate = !rdapPendingDelete;
-      const alreadyDropped = estimatedDrop < new Date();
+
+      // Only "passed" if strictly before today (not today itself)
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const alreadyDropped = estimatedDrop < today;
 
       dropDateEl.style.display = '';
 
       if (alreadyDropped) {
-        // Status shifts — may have already dropped
         setStatus('registered', 'Past Drop Window',
           'Estimated drop date has passed - may already be available');
         actionLabel.textContent = 'May have already dropped - check now';
+        const daysAgo = Math.floor((today - estimatedDrop) / 86400000);
         dropDateEl.textContent =
-          `Estimated drop was: ${formatDate(estimatedDrop.toISOString(), true)}${isEstimate ? ' (estimated)' : ''}`;
+          `Estimated drop was ${formatDate(estimatedDrop.toISOString(), true)} (${daysAgo}d ago)${isEstimate ? ' - estimated' : ''}`;
         actionLinks.innerHTML = `
-          <a href="https://www.namecheap.com/domains/registration/results/?domain=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available to register on Namecheap">Namecheap</a>
+          <a href="https://www.namecheap.com/domains/registration/results/?domain=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available on Namecheap">Namecheap</a>
           <a href="https://www.godaddy.com/domainsearch/find?domainToCheck=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available on GoDaddy">GoDaddy</a>
           <a href="https://www.dynadot.com/domain/search?q=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available on Dynadot">Dynadot</a>
           <a href="https://porkbun.com/checkout/search?q=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available on Porkbun">Porkbun</a>
-          <a href="https://www.dropcatch.com/search?q=${domain}" target="_blank" rel="noopener" class="pill" title="Check if ${domain} was caught at auction on DropCatch">DropCatch</a>
+          <a href="https://www.dropcatch.com/domain/${domain}" target="_blank" rel="noopener" class="pill" title="Check if ${domain} was caught at auction on DropCatch">DropCatch</a>
           <a href="https://www.namejet.com/Pages/Auction/${domain}" target="_blank" rel="noopener" class="pill" title="Check NameJet auction for ${domain}">NameJet</a>
         `;
         actionNote.innerHTML = 'If not available to register, it may have been caught at auction. Links may include affiliate referrals - supports Lapsed.';
       } else {
+        const daysUntil = Math.ceil((estimatedDrop - today) / 86400000);
+        actionLabel.textContent = 'Domain dropping soon - backorder now';
         dropDateEl.textContent =
-          `Estimated drop: ${formatDate(estimatedDrop.toISOString(), true)}${isEstimate ? ' (estimated)' : ''}`;
+          `Estimated drop: ${formatDate(estimatedDrop.toISOString(), true)} (in ${daysUntil}d)${isEstimate ? ' - estimated' : ''}`;
         actionLinks.innerHTML = `
-          <a href="https://www.dropcatch.com/search?q=${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on DropCatch">DropCatch</a>
+          <a href="https://www.dropcatch.com/domain/${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on DropCatch">DropCatch</a>
           <a href="https://www.namejet.com/Pages/Auction/${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on NameJet">NameJet</a>
           <a href="https://www.dynadot.com/market/backorder?domain=${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on Dynadot">Dynadot</a>
           <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="pill" title="Check ${domain} on Sedo marketplace">Sedo</a>
@@ -279,26 +253,25 @@ async function checkRDAP(domain) {
   } else if (isExpired) {
     actionLabel.textContent = 'Check if for sale';
     actionLinks.innerHTML = `
-      <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Sedo marketplace">Sedo</a>
-      <a href="https://www.afternic.com/search?domain=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Afternic">Afternic</a>
+      <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Sedo">Sedo</a>
+      <a href="https://www.afternic.com/forsale/${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Afternic">Afternic</a>
       <a href="https://www.dynadot.com/market/backorder?domain=${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on Dynadot">Dynadot</a>
     `;
     actionNote.innerHTML = 'Links may include affiliate referrals - supports Lapsed.';
   } else {
     actionLabel.textContent = 'Check if for sale';
     actionLinks.innerHTML = `
-      <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Sedo marketplace">Sedo</a>
-      <a href="https://www.afternic.com/search?domain=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Afternic">Afternic</a>
+      <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Sedo">Sedo</a>
+      <a href="https://www.afternic.com/forsale/${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Afternic">Afternic</a>
     `;
     actionNote.innerHTML = 'Links may include affiliate referrals - supports Lapsed.';
   }
 }
 
-// ── Register links ───────────────────────────────────────────
+// Register links for available domains
 function showRegisterLinks(domain) {
   document.getElementById('actionSection').style.display = '';
   document.getElementById('actionLabel').textContent = 'Register this domain';
-  // Replace href values with your affiliate URLs when ready
   document.getElementById('actionLinks').innerHTML = `
     <a href="https://www.namecheap.com/domains/registration/results/?domain=${domain}" target="_blank" rel="noopener" class="pill primary" title="Register ${domain} on Namecheap">Namecheap</a>
     <a href="https://www.godaddy.com/domainsearch/find?domainToCheck=${domain}" target="_blank" rel="noopener" class="pill primary" title="Register ${domain} on GoDaddy">GoDaddy</a>
@@ -309,7 +282,7 @@ function showRegisterLinks(domain) {
   document.getElementById('actionNote').innerHTML = 'Links may include affiliate referrals - supports Lapsed.';
 }
 
-// ── Alternative RDAP servers ─────────────────────────────────
+// Alternative RDAP servers
 async function tryAlternativeRDAP(domain) {
   const altServers = {
     'co': 'https://rdap.centralnic.com/domain/',
@@ -328,7 +301,7 @@ async function tryAlternativeRDAP(domain) {
   return null;
 }
 
-// ── WHOIS fallback ───────────────────────────────────────────
+// WHOIS fallback
 async function tryWhoisFallback(domain) {
   try {
     const res = await fetch(`https://whois.iana.org/${domain}`);
@@ -350,8 +323,7 @@ async function tryWhoisFallback(domain) {
   return null;
 }
 
-// ── Wayback ──────────────────────────────────────────────────
-// Uses only wayback/available — no CDX needed, no extra permissions
+// Wayback — wayback/available only, no CDX
 async function checkWayback(domain) {
   try {
     const res = await fetch(`https://archive.org/wayback/available?url=${domain}`);
@@ -367,13 +339,12 @@ async function checkWayback(domain) {
     document.getElementById('waybackSection').style.display = '';
     document.getElementById('waybackBlock').innerHTML = `
       <span>Last snapshot ${date}</span>
-      <a href="${url}" target="_blank" rel="noopener" class="pill">View ${year} snapshot</a>
+      <a href="${url}" target="_blank" rel="noopener" class="pill" title="View ${year} archived snapshot of ${domain}">View ${year} snapshot</a>
     `;
   } catch (e) { /* hide section */ }
 }
 
-// ── DNS via DNS-over-HTTPS ───────────────────────────────────
-// chrome.dns only resolves A records; use Google DoH for A, MX, NS properly
+// DNS via Cloudflare DNS-over-HTTPS
 async function checkDNS(domain) {
   const types = ['A', 'MX', 'NS'];
   const results = {};
@@ -381,11 +352,11 @@ async function checkDNS(domain) {
   await Promise.all(types.map(async (type) => {
     try {
       const res = await fetch(
-        `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=${type}`
+        `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${type}`,
+        { headers: { 'Accept': 'application/dns-json' } }
       );
       if (!res.ok) return;
       const data = await res.json();
-      // Status 0 = NOERROR, filter out NXDOMAIN (3) etc.
       if (data.Status !== 0 || !data.Answer?.length) return;
       results[type] = data.Answer.map(r => r.data).filter(Boolean);
     } catch (e) { /* silent */ }
@@ -394,7 +365,6 @@ async function checkDNS(domain) {
   if (!Object.keys(results).length) return;
 
   document.getElementById('dnsSection').style.display = '';
-
   document.getElementById('dnsTable').innerHTML = Object.entries(results).map(([type, addrs]) =>
     addrs.slice(0, 3).map((val, i) =>
       `<tr><td>${i === 0 ? type : ''}</td><td>${val}</td></tr>`
@@ -411,7 +381,7 @@ async function checkDNS(domain) {
   }
 }
 
-// ── Helpers ──────────────────────────────────────────────────
+// Helpers
 function formatDate(iso, utc = false) {
   try {
     return new Date(iso).toLocaleDateString('en-US', {
@@ -421,13 +391,11 @@ function formatDate(iso, utc = false) {
   } catch { return iso; }
 }
 
-// Returns a human-readable relative string: "in 23 days", "14 days ago", "3 years ago"
 function relativeTime(iso) {
   try {
     const diff = new Date(iso) - Date.now();
     const days = Math.round(Math.abs(diff) / 86400000);
     const past = diff < 0;
-
     if (days === 0) return 'today';
     if (days < 31) return past ? `${days}d ago` : `in ${days}d`;
     if (days < 365) {
@@ -460,7 +428,7 @@ function getDomainAge(isoDate) {
   } catch { return null; }
 }
 
-// ── Run ──────────────────────────────────────────────────────
+// Run
 checkRDAP(domain);
 checkWayback(domain);
 checkDNS(domain);
