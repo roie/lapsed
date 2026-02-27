@@ -77,21 +77,28 @@ async function checkRDAP(domain) {
     statusSub.textContent = 'Could not retrieve domain information.';
     return;
   }
-
-  // Domain is registered - show details
-  statusDisplay.className = 'status-display status-taken';
-  statusDisplay.querySelector('.status-text').innerHTML = 'Registered';
   
-  // Add source indicator
-  const sourceIndicator = `<span style="color:var(--muted);font-size:0.6rem;margin-left:8px">via ${source}</span>`;
-
   // Check for expiry countdown
   const expires = data.events?.find(e => e.eventAction === 'expiration')?.eventDate;
   const expiryInfo = getExpiryInfo(expires);
-  if (expiryInfo) {
-    statusSub.innerHTML = `<span class="expiry-badge ${expiryInfo.class}">${expiryInfo.text}</span>${sourceIndicator}`;
+  const isExpired = expiryInfo && expiryInfo.class === 'expiry-expired';
+  
+  // Add source indicator
+  const sourceIndicator = `<span style="color:var(--muted);font-size:0.6rem;margin-left:8px">via ${source}</span>`;
+  
+  // Domain is registered - show details
+  if (isExpired) {
+    statusDisplay.className = 'status-display status-taken';
+    statusDisplay.querySelector('.status-text').innerHTML = 'Expired';
+    statusSub.innerHTML = `<span class="expiry-badge expiry-expired">${expiryInfo.text}</span>${sourceIndicator}`;
   } else {
-    statusSub.innerHTML = `This domain is currently registered${sourceIndicator}`;
+    statusDisplay.className = 'status-display status-taken';
+    statusDisplay.querySelector('.status-text').innerHTML = 'Registered';
+    if (expiryInfo) {
+      statusSub.innerHTML = `<span class="expiry-badge ${expiryInfo.class}">${expiryInfo.text}</span>${sourceIndicator}`;
+    } else {
+      statusSub.innerHTML = `This domain is currently registered${sourceIndicator}`;
+    }
   }
 
   const rows = [];
