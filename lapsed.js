@@ -223,6 +223,7 @@ async function tryWhoisFallback(domain) {
 
 // Wayback Machine
 async function checkWayback(domain) {
+  const waybackCard = document.getElementById('waybackCard');
   const thumb = document.getElementById('waybackThumb');
   const meta = document.getElementById('waybackMeta');
 
@@ -251,13 +252,13 @@ async function checkWayback(domain) {
         <div class="thumb-placeholder" id="waybackClickable">
           <div class="emoji">📜</div>
           <div style="font-size:0.8rem">Last snapshot</div>
-          <div style="font-size:1rem;color:var(--accent);margin-top:2px">${monthName} ${year}</div>
+          <div style="font-size:1rem;color:var(--accent);margin-top:2px">${monthName} ${day}, ${year}</div>
           <div class="btn btn-warn" style="margin-top:10px">View →</div>
         </div>`;
       thumb.addEventListener('click', () => window.open(waybackUrl, '_blank'));
       meta.innerHTML = `
         <div class="wayback-date" style="color:var(--accent)">✓ Available</div>
-        <a href="https://web.archive.org/web/*/https://${domain}" target="_blank" rel="noopener" class="btn btn-ghost">All →</a>
+        <a href="https://web.archive.org/web/*/https://${domain}" target="_blank" rel="noopener" class="btn btn-ghost">View All →</a>
       `;
       return;
     }
@@ -265,16 +266,8 @@ async function checkWayback(domain) {
     console.log('Wayback check failed:', e);
   }
 
-  // No history found
-  thumb.innerHTML = `
-    <div class="thumb-placeholder">
-      <div class="emoji">📭</div>
-      <div>No archived snapshots<br>for <strong>${domain}</strong></div>
-    </div>`;
-  meta.innerHTML = `
-    <div class="wayback-date" style="color:var(--muted)">Not archived</div>
-    <a href="https://web.archive.org/web/*/https://${domain}" target="_blank" rel="noopener" class="btn btn-ghost">Check →</a>
-  `;
+  // No history found - hide the entire card
+  waybackCard.style.display = 'none';
 }
 
 function formatDate(iso) {
