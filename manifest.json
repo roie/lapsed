@@ -10,8 +10,7 @@
   ],
   "host_permissions": [
     "https://rdap.org/*",
-    "https://archive.org/*",
-    "https://urlscan.io/*"
+    "https://archive.org/*"
   ],
   "background": {
     "service_worker": "background.js"
