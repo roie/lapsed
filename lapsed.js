@@ -1,455 +1,535 @@
-// Lapsed - main page script
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const domainInfo = createDomainInfo(params);
+  const state = { historyStatus: null, copyTimeout: null };
 
-const params = new URLSearchParams(window.location.search);
-const rawDomain = params.get('domain') || 'unknown.com';
-const originalUrl = params.get('originalUrl') || ('https://' + rawDomain);
-
-// Punycode decode for display only — keep ASCII for all API calls
-function decodePunycode(d) {
-  try { return new URL('https://' + d).hostname; } catch { return d; }
-}
-
-const displayDomain = decodePunycode(rawDomain);
-const domain = rawDomain;
-const domainParts = domain.split('.');
-const tld = domainParts.length > 1 ? domainParts.slice(1).join('.') : '';
-let syncedHistoryStatus = null;
-
-const displayParts = displayDomain.split('.');
-const displayName = displayParts[0];
-const displayExt = displayParts.length > 1 ? '.' + displayParts.slice(1).join('.') : (tld ? '.' + tld : '');
-
-document.getElementById('domainDisplay').innerHTML =
-  `${displayName}<span class="ext">${displayExt}</span>`;
-document.title = `Lapsed · ${displayDomain}`;
-document.getElementById('retryBtn').onclick = () => { window.location.href = originalUrl; };
-
-function syncHistoryStatus(status) {
-  if (!status || syncedHistoryStatus === status) return;
-  if (!['available', 'registered', 'expired', 'error'].includes(status)) return;
-  syncedHistoryStatus = status;
-  if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
-  try {
-    chrome.runtime.sendMessage({ type: 'lapsedStatus', domain, status });
-  } catch (e) {
-    // ignore
-  }
-}
-
-// Copy domain on click / keyboard
-const domainEl = document.getElementById('domainDisplay');
-const copyHint = document.getElementById('copyHint');
-let copyTimeout = null;
-
-domainEl.addEventListener('click', () => copyDomain());
-domainEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') copyDomain(); });
-
-function copyDomain() {
-  navigator.clipboard.writeText(domain).then(() => {
-    copyHint.textContent = 'Copied!';
-    copyHint.classList.add('copied');
-    clearTimeout(copyTimeout);
-    copyTimeout = setTimeout(() => {
-      copyHint.textContent = 'Click to copy';
-      copyHint.classList.remove('copied');
-    }, 2000);
-  });
-}
-
-// TLD warning — only on genuine 404 uncertainty
-function getTLDWarning(tld) {
-  const knownPartial = new Set([
-    'co', 'tk', 'ml', 'ga', 'cf', 'gq', 'pw', 'cc', 'tv', 'ws',
-    'nu', 'ms', 'sc', 'vc', 'dm', 'ag', 'ai', 'sh', 'ac'
+  const ui = mapElements([
+    'domainDisplay', 'copyHint', 'retryBtn', 'statusDot', 'statusHeadline',
+    'statusSub', 'rdapWarn', 'rdapSection', 'rdapTable', 'actionSection',
+    'actionLabel', 'actionLinks', 'actionNote', 'dropDate', 'waybackSection',
+    'waybackBlock', 'dnsSection', 'dnsTable', 'dnsInsight'
   ]);
-  if (knownPartial.has(tld.toLowerCase())) return tld;
-  const commonGTLDs = new Set(['info', 'name', 'mobi', 'jobs', 'aero', 'coop', 'museum', 'travel']);
-  if (tld.length > 3 && !commonGTLDs.has(tld.toLowerCase())) return tld;
-  return null;
-}
 
-// Status
-function setStatus(type, headline, sub) {
-  document.getElementById('statusDot').className = `status-dot ${type}`;
-  document.getElementById('statusHeadline').className = `status-headline ${type}`;
-  document.getElementById('statusHeadline').innerHTML = headline;
-  document.getElementById('statusSub').innerHTML = sub || '';
-}
+  const LINK_SETS = {
+    register: [
+      linkDef('Namecheap', d => `https://www.namecheap.com/domains/registration/results/?domain=${d}`, 'primary', d => `Register ${d} on Namecheap`),
+      linkDef('GoDaddy', d => `https://www.godaddy.com/domainsearch/find?domainToCheck=${d}`, 'primary', d => `Register ${d} on GoDaddy`),
+      linkDef('Dynadot', d => `https://www.dynadot.com/domain/search?q=${d}`, 'primary', d => `Register ${d} on Dynadot`),
+      linkDef('Porkbun', d => `https://porkbun.com/checkout/search?q=${d}`, 'primary', d => `Register ${d} on Porkbun`),
+      linkDef('NameSilo', d => `https://www.namesilo.com/domain/search-domains?query=${d}`, 'primary', d => `Register ${d} on NameSilo`)
+    ],
+    dropAuction: [
+      linkDef('DropCatch', d => `https://www.dropcatch.com/domain/${d}`, 'default', d => `Check if ${d} is listed on DropCatch`),
+      linkDef('NameJet', d => `https://www.namejet.com/store/basic.action?dom=${d}`, 'default', d => `Check NameJet auction for ${d}`)
+    ],
+    dropBackorder: [
+      linkDef('DropCatch', d => `https://www.dropcatch.com/domain/${d}`, 'default', d => `Backorder ${d} on DropCatch`),
+      linkDef('NameJet', d => `https://www.namejet.com/store/basic.action?dom=${d}`, 'default', d => `Backorder ${d} on NameJet`),
+      linkDef('Dynadot', d => `https://www.dynadot.com/market/backorder?domain=${d}`, 'default', d => `Backorder ${d} on Dynadot`),
+      linkDef('Sedo', d => `https://sedo.com/search/?keyword=${d}`, 'default', d => `Check ${d} on Sedo marketplace`)
+    ],
+    expiredSale: [
+      linkDef('Sedo', d => `https://sedo.com/search/?keyword=${d}`, 'default', d => `Search for ${d} on Sedo`),
+      linkDef('Afternic', d => `https://www.afternic.com/forsale/${d}`, 'default', d => `Search for ${d} on Afternic`),
+      linkDef('Dynadot', d => `https://www.dynadot.com/market/backorder?domain=${d}`, 'default', d => `Backorder ${d} on Dynadot`)
+    ],
+    sale: [
+      linkDef('Sedo', d => `https://sedo.com/search/?keyword=${d}`, 'default', d => `Search for ${d} on Sedo`),
+      linkDef('Afternic', d => `https://www.afternic.com/forsale/${d}`, 'default', d => `Search for ${d} on Afternic`)
+    ]
+  };
 
-// RDAP
-async function checkRDAP(domain) {
-  let data = null;
+  init();
 
-  try {
-    const res = await fetch(`https://rdap.org/domain/${domain}`);
-    if (res.status === 404) {
-      const alt = await tryAlternativeRDAP(domain);
-      if (alt) {
-        data = alt;
-      } else {
-        const warnTLD = getTLDWarning(tld);
-        if (warnTLD) {
-          const warnEl = document.getElementById('rdapWarn');
-          warnEl.textContent = `RDAP coverage for .${warnTLD} is incomplete — this result may be inaccurate. Verify manually before registering.`;
-          warnEl.style.display = '';
-          setStatus('error', 'Unknown', `Registry returned no data for .${warnTLD}`);
-          syncHistoryStatus('error');
-        } else {
-          setStatus('available', 'Available', 'No registration found in the registry');
-          syncHistoryStatus('available');
-        }
-        showRegisterLinks(domain);
-        return;
-      }
-    } else if (!res.ok) {
-      throw new Error('RDAP ' + res.status);
-    } else {
-      data = await res.json();
+  function init() {
+    renderDomain();
+    bindInteractions();
+    runLookups();
+  }
+
+  function runLookups() {
+    checkRDAP();
+    checkWayback(domainInfo.ascii);
+    checkDNS(domainInfo.ascii);
+  }
+
+  function renderDomain() {
+    ui.domainDisplay.innerHTML = `${domainInfo.displayName}<span class="ext">${domainInfo.displayExt}</span>`;
+    document.title = `Lapsed · ${domainInfo.display}`;
+  }
+
+  function bindInteractions() {
+    ui.retryBtn.addEventListener('click', () => window.location.href = domainInfo.originalUrl);
+    ui.domainDisplay.addEventListener('click', copyDomain);
+    ui.domainDisplay.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') copyDomain();
+    });
+  }
+
+  function copyDomain() {
+    navigator.clipboard.writeText(domainInfo.ascii).then(() => {
+      ui.copyHint.textContent = 'Copied!';
+      ui.copyHint.classList.add('copied');
+      clearTimeout(state.copyTimeout);
+      state.copyTimeout = setTimeout(() => {
+        ui.copyHint.textContent = 'Click to copy';
+        ui.copyHint.classList.remove('copied');
+      }, 2000);
+    });
+  }
+
+  async function checkRDAP() {
+    const snapshot = await fetchRegistrationSnapshot(domainInfo.ascii, domainInfo.tld);
+
+    if (snapshot.type === 'available') {
+      renderAvailability();
+      return;
     }
-  } catch (e) {
-    const whois = await tryWhoisFallback(domain);
-    if (whois) { data = whois; }
-    else {
-      setStatus('error', 'Lookup failed', 'Could not reach domain registry. Try again later.');
+
+    if (snapshot.type === 'warn') {
+      renderTldWarning(snapshot.tld);
+      return;
+    }
+
+    if (snapshot.type === 'error') {
+      setStatus('error', 'Lookup failed', snapshot.message);
       syncHistoryStatus('error');
       return;
     }
-  }
 
-  if (!data) { setStatus('error', 'No data', 'Could not retrieve domain information.'); syncHistoryStatus('error'); return; }
-
-  const expires = data.events?.find(e => e.eventAction === 'expiration')?.eventDate;
-  const expiryInfo = getExpiryInfo(expires);
-  const statuses = data.status || [];
-
-  const hasClientHold = statuses.some(s => s.toLowerCase().includes('clienthold') || s.toLowerCase().includes('client hold'));
-  const hasServerHold = statuses.some(s => s.toLowerCase().includes('serverhold') || s.toLowerCase().includes('server hold'));
-  const rdapPendingDelete = statuses.some(s => s.toLowerCase().includes('pendingdelete') || s.toLowerCase().includes('pending delete'));
-  const rdapRedemption = statuses.some(s => s.toLowerCase().includes('redemption'));
-
-  let headline, sub;
-  if (hasClientHold) {
-    headline = 'On Hold';
-    sub = 'Suspended by registrar · owner may have billing issues';
-  } else if (hasServerHold) {
-    headline = 'Suspended';
-    sub = 'Suspended by registry';
-  } else if (rdapPendingDelete || (expiryInfo?.isExpired && expiryInfo.daysExpired > 60)) {
-    headline = 'Pending Delete';
-    sub = expiryInfo ? `Expired ${expiryInfo.daysExpired} days ago · cannot be renewed · dropping soon` : 'Cannot be renewed · dropping soon';
-  } else if (rdapRedemption || (expiryInfo?.isExpired && expiryInfo.daysExpired > 30)) {
-    headline = 'Redemption Period';
-    sub = expiryInfo ? `Expired ${expiryInfo.daysExpired} days ago · expensive to reclaim, likely abandoned` : 'Expensive to reclaim';
-  } else if (expiryInfo?.isExpired) {
-    headline = 'Expired';
-    sub = `Expired ${expiryInfo.daysExpired} days ago · owner can still renew`;
-  } else if (expiryInfo && expiryInfo.daysUntil <= 30) {
-    headline = 'Registered';
-    sub = `Expires in ${expiryInfo.daysUntil} days`;
-  } else {
-    headline = 'Registered';
-    sub = expires ? `Valid until ${formatDate(expires)}` : 'Owned and registered';
-  }
-  setStatus('registered', headline, sub);
-  const historyBucket = (headline === 'Pending Delete' || headline === 'Redemption Period' || headline === 'Expired')
-    ? 'expired'
-    : 'registered';
-  syncHistoryStatus(historyBucket);
-
-  // RDAP table
-  const rows = [];
-  const registrant = data.entities?.find(e => e.roles?.includes('registrant'));
-  if (registrant) {
-    const vcard = registrant.vcardArray?.[1];
-    const org = vcard?.find(v => v[0] === 'org')?.[3];
-    const fn = vcard?.find(v => v[0] === 'fn')?.[3];
-    if (org) rows.push(['Registrant', org, '']);
-    else if (fn && fn !== 'REDACTED FOR PRIVACY') rows.push(['Registrant', fn, '']);
-  }
-
-  const registrar = data.entities?.find(e => e.roles?.includes('registrar'));
-  if (registrar) {
-    const fn = registrar.vcardArray?.[1]?.find(v => v[0] === 'fn')?.[3];
-    if (fn) rows.push(['Registrar', fn, '']);
-  }
-
-  const created = data.events?.find(e => e.eventAction === 'registration')?.eventDate;
-  const updated = data.events?.find(e => e.eventAction === 'last changed')?.eventDate;
-
-  if (created) {
-    const age = getDomainAge(created);
-    rows.push(['Created', formatDate(created) + (age ? `  (${age})` : ''), '']);
-  }
-
-  if (expires) {
-    let cls = 'expiry-row';
-    if (expiryInfo?.isExpired) cls += expiryInfo.daysExpired > 30 ? ' expiry-danger' : ' expiry-warn';
-    else if (expiryInfo?.daysUntil <= 30) cls += ' expiry-warn';
-    else cls += ' expiry-ok';
-    const rel = relativeTime(expires);
-    const label = expiryInfo?.isExpired
-      ? `${formatDate(expires)}  (${expiryInfo.daysExpired}d ago)`
-      : `${formatDate(expires)}  (${rel})`;
-    rows.push(['Expires', label, cls]);
-  }
-
-  if (updated) {
-    const rel = relativeTime(updated);
-    rows.push(['Updated', `${formatDate(updated)}  (${rel})`, '']);
-  }
-
-  if (statuses.length) rows.push(['Status', statuses.slice(0, 3).join(', '), '']);
-
-  const ns = data.nameservers?.slice(0, 3).map(n => n.ldhName?.toLowerCase()).filter(Boolean);
-  if (ns?.length) rows.push(['Nameservers', ns.join('<br>'), '']);
-
-  if (data.whois) {
-    const w = data.whois;
-    if (w.createdDate && !created) rows.push(['Created', w.createdDate, '']);
-    if (w.expiryDate && !expires) rows.push(['Expires', w.expiryDate, '']);
-    if (w.registrar && !registrar) rows.push(['Registrar', w.registrar, '']);
-  }
-
-  if (rows.length) {
-    document.getElementById('rdapSection').style.display = '';
-    document.getElementById('rdapTable').innerHTML = rows.map(([k, v, cls]) =>
-      `<tr class="${cls}"><td>${k}</td><td>${v}</td></tr>`
-    ).join('');
-  }
-
-  // Action section
-  const isDropping = rdapPendingDelete || (expiryInfo?.isExpired && expiryInfo.daysExpired > 60);
-  const isExpired = expiryInfo?.isExpired && !isDropping;
-
-  const actionSection = document.getElementById('actionSection');
-  const actionLabel = document.getElementById('actionLabel');
-  const actionLinks = document.getElementById('actionLinks');
-  const actionNote = document.getElementById('actionNote');
-  const dropDateEl = document.getElementById('dropDate');
-  actionSection.style.display = '';
-
-  if (isDropping) {
-    if (expires) {
-      const estimatedDrop = new Date(new Date(expires).getTime() + 75 * 86400000);
-      const isEstimate = !rdapPendingDelete;
-
-      // Only "passed" if strictly before today (not today itself)
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const alreadyDropped = estimatedDrop < today;
-
-      dropDateEl.style.display = '';
-
-      if (alreadyDropped) {
-        setStatus('registered', 'Past Drop Window',
-          'Estimated drop date has passed - may already be available');
-        syncHistoryStatus('expired');
-        actionLabel.textContent = 'May have already dropped - check now';
-        const daysAgo = Math.floor((today - estimatedDrop) / 86400000);
-        dropDateEl.textContent =
-          `Estimated drop was ${formatDate(estimatedDrop.toISOString(), true)} (${daysAgo}d ago)${isEstimate ? ' - estimated' : ''}`;
-        actionLinks.innerHTML = `
-          <a href="https://www.namecheap.com/domains/registration/results/?domain=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available on Namecheap">Namecheap</a>
-          <a href="https://www.godaddy.com/domainsearch/find?domainToCheck=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available on GoDaddy">GoDaddy</a>
-          <a href="https://www.dynadot.com/domain/search?q=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available on Dynadot">Dynadot</a>
-          <a href="https://porkbun.com/checkout/search?q=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available on Porkbun">Porkbun</a>
-          <a href="https://www.dropcatch.com/domain/${domain}" target="_blank" rel="noopener" class="pill" title="Check if ${domain} was caught at auction on DropCatch">DropCatch</a>
-          <a href="https://www.namejet.com/store/basic.action?dom=${domain}" target="_blank" rel="noopener" class="pill" title="Check NameJet auction for ${domain}">NameJet</a>
-        `;
-        actionNote.innerHTML = 'If not available to register, it may have been caught at auction. Links may include affiliate referrals - supports Lapsed.';
-      } else {
-        const daysUntil = Math.ceil((estimatedDrop - today) / 86400000);
-        actionLabel.textContent = 'Domain dropping soon - backorder now';
-        dropDateEl.textContent =
-          `Estimated drop: ${formatDate(estimatedDrop.toISOString(), true)} (in ${daysUntil}d)${isEstimate ? ' - estimated' : ''}`;
-        actionLinks.innerHTML = `
-          <a href="https://www.dropcatch.com/domain/${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on DropCatch">DropCatch</a>
-          <a href="https://www.namejet.com/store/basic.action?dom=${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on NameJet">NameJet</a>
-          <a href="https://www.dynadot.com/market/backorder?domain=${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on Dynadot">Dynadot</a>
-          <a href="https://sedo.com/search/?keyword=${domain}" target="_blank" rel="noopener" class="pill" title="Check ${domain} on Sedo marketplace">Sedo</a>
-        `;
-        actionNote.innerHTML = 'Timelines vary by registrar and TLD. Links may include affiliate referrals - supports Lapsed.';
-      }
+    if (!snapshot.data) {
+      setStatus('error', 'No data', 'Could not retrieve domain information.');
+      syncHistoryStatus('error');
+      return;
     }
-  } else if (isExpired) {
-    actionLabel.textContent = 'Check if for sale';
-    actionLinks.innerHTML = `
-      <a href="https://sedo.com/search/?keyword=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Sedo">Sedo</a>
-      <a href="https://www.afternic.com/forsale/${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Afternic">Afternic</a>
-      <a href="https://www.dynadot.com/market/backorder?domain=${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on Dynadot">Dynadot</a>
-    `;
-    actionNote.innerHTML = 'Links may include affiliate referrals - supports Lapsed.';
-  } else {
-    actionLabel.textContent = 'Check if for sale';
-    actionLinks.innerHTML = `
-      <a href="https://sedo.com/search/?keyword=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Sedo">Sedo</a>
-      <a href="https://www.afternic.com/forsale/${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Afternic">Afternic</a>
-    `;
-    actionNote.innerHTML = 'Links may include affiliate referrals - supports Lapsed.';
+
+    renderRegistered(snapshot.data);
   }
-}
 
-// Register links for available domains
-function showRegisterLinks(domain) {
-  document.getElementById('actionSection').style.display = '';
-  document.getElementById('actionLabel').textContent = 'Register this domain';
-  document.getElementById('actionLinks').innerHTML = `
-    <a href="https://www.namecheap.com/domains/registration/results/?domain=${domain}" target="_blank" rel="noopener" class="pill primary" title="Register ${domain} on Namecheap">Namecheap</a>
-    <a href="https://www.godaddy.com/domainsearch/find?domainToCheck=${domain}" target="_blank" rel="noopener" class="pill primary" title="Register ${domain} on GoDaddy">GoDaddy</a>
-    <a href="https://www.dynadot.com/domain/search?q=${domain}" target="_blank" rel="noopener" class="pill primary" title="Register ${domain} on Dynadot">Dynadot</a>
-    <a href="https://porkbun.com/checkout/search?q=${domain}" target="_blank" rel="noopener" class="pill primary" title="Register ${domain} on Porkbun">Porkbun</a>
-    <a href="https://www.namesilo.com/domain/search-domains?query=${domain}" target="_blank" rel="noopener" class="pill primary" title="Register ${domain} on NameSilo">NameSilo</a>
-  `;
-  document.getElementById('actionNote').innerHTML = 'Links may include affiliate referrals - supports Lapsed.';
-}
-
-// Alternative RDAP servers
-async function tryAlternativeRDAP(domain) {
-  const altServers = {
-    'co': 'https://rdap.centralnic.com/domain/',
-    'io': 'https://rdap.nic.io/domain/',
-    'app': 'https://rdap.nic.google/domain/',
-    'dev': 'https://rdap.nic.google/domain/',
-    'page': 'https://rdap.nic.google/domain/',
-    'ai': 'https://rdap.nic.ai/domain/',
-  };
-  const server = altServers[tld.toLowerCase()];
-  if (!server) return null;
-  try {
-    const res = await fetch(`${server}${domain}`);
-    if (res.ok) return await res.json();
-  } catch (e) { /* silent */ }
-  return null;
-}
-
-// WHOIS fallback
-async function tryWhoisFallback(domain) {
-  try {
-    const res = await fetch(`https://whois.iana.org/${domain}`);
-    if (!res.ok) return null;
-    const text = await res.text();
-    const whois = {};
-    for (const line of text.split('\n')) {
-      const [key, ...vals] = line.split(':');
-      if (!key || !vals.length) continue;
-      const value = vals.join(':').trim();
-      const k = key.trim().toLowerCase();
-      if (k === 'created') whois.createdDate = value;
-      if (k === 'expires') whois.expiryDate = value;
-      if (k === 'registrar') whois.registrar = value;
-      if (k === 'status') { whois.status = whois.status || []; whois.status.push(value); }
-    }
-    if (whois.createdDate || whois.expiryDate || whois.registrar) return { whois, events: [] };
-  } catch (e) { /* silent */ }
-  return null;
-}
-
-// Wayback — wayback/available only, no CDX
-async function checkWayback(domain) {
-  try {
-    const res = await fetch(`https://archive.org/wayback/available?url=${domain}`);
-    const data = await res.json();
-    const snap = data?.archived_snapshots?.closest;
-    if (!snap?.available) return;
-
-    const ts = snap.timestamp;
-    const year = ts.slice(0, 4);
-    const date = `${year}-${ts.slice(4, 6)}-${ts.slice(6, 8)}`;
-    const url = `https://web.archive.org/web/${ts}/https://${domain}`;
-
-    document.getElementById('waybackSection').style.display = '';
-    document.getElementById('waybackBlock').innerHTML = `
-      <span>Last snapshot ${date}</span>
-      <a href="${url}" target="_blank" rel="noopener" class="pill" title="View ${year} archived snapshot of ${domain}">View ${year} snapshot</a>
-    `;
-  } catch (e) { /* hide section */ }
-}
-
-// DNS via Cloudflare DNS-over-HTTPS
-async function checkDNS(domain) {
-  const types = ['A', 'MX', 'NS'];
-  const results = {};
-
-  await Promise.all(types.map(async (type) => {
+  async function fetchRegistrationSnapshot(domain, tld) {
     try {
-      const res = await fetch(
-        `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${type}`,
-        { headers: { 'Accept': 'application/dns-json' } }
-      );
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.Status !== 0 || !data.Answer?.length) return;
-      results[type] = data.Answer.map(r => r.data).filter(Boolean);
-    } catch (e) { /* silent */ }
-  }));
-
-  if (!Object.keys(results).length) return;
-
-  document.getElementById('dnsSection').style.display = '';
-  document.getElementById('dnsTable').innerHTML = Object.entries(results).map(([type, addrs]) =>
-    addrs.slice(0, 3).map((val, i) =>
-      `<tr><td>${i === 0 ? type : ''}</td><td>${val}</td></tr>`
-    ).join('')
-  ).join('');
-
-  const insight = document.getElementById('dnsInsight');
-  if (results.A?.length) {
-    insight.innerHTML = `<div class="dns-insight alive">DNS resolves to ${results.A[0]} - server is reachable but the site is down. Domain is actively owned.</div>`;
-  } else if (results.MX?.length) {
-    insight.innerHTML = `<div class="dns-insight alive">Has mail servers but no web presence. Domain is used for email - actively owned.</div>`;
-  } else if (results.NS?.length) {
-    insight.innerHTML = `<div class="dns-insight parked">NS records exist but no A or MX - domain may be parked or unconfigured.</div>`;
-  }
-}
-
-// Helpers
-function formatDate(iso, utc = false) {
-  try {
-    return new Date(iso).toLocaleDateString('en-US', {
-      year: 'numeric', month: 'short', day: 'numeric',
-      ...(utc ? { timeZone: 'UTC' } : {})
-    });
-  } catch { return iso; }
-}
-
-function relativeTime(iso) {
-  try {
-    const diff = new Date(iso) - Date.now();
-    const days = Math.round(Math.abs(diff) / 86400000);
-    const past = diff < 0;
-    if (days === 0) return 'today';
-    if (days < 31) return past ? `${days}d ago` : `in ${days}d`;
-    if (days < 365) {
-      const m = Math.round(days / 30);
-      return past ? `${m}mo ago` : `in ${m}mo`;
+      const rdap = await fetch(`https://rdap.org/domain/${domain}`);
+      if (rdap.status === 404) {
+        const alt = await tryAlternativeRDAP(domain, tld);
+        if (alt) return { type: 'registered', data: alt };
+        const warn = getTLDWarning(tld);
+        return warn ? { type: 'warn', tld: warn } : { type: 'available' };
+      }
+      if (!rdap.ok) throw new Error('RDAP error');
+      return { type: 'registered', data: await rdap.json() };
+    } catch (err) {
+      const whois = await tryWhoisFallback(domain);
+      if (whois) return { type: 'registered', data: whois };
+      return { type: 'error', message: 'Could not reach domain registry. Try again later.' };
     }
-    const y = Math.round(days / 365);
-    return past ? `${y}y ago` : `in ${y}y`;
-  } catch { return ''; }
-}
+  }
 
-function getExpiryInfo(isoDate) {
-  if (!isoDate) return null;
-  try {
-    const diff = new Date(isoDate) - Date.now();
-    const days = Math.ceil(diff / 86400000);
-    if (days >= 0) return { daysUntil: days };
-    return { isExpired: true, daysExpired: Math.abs(days) };
-  } catch { return null; }
-}
+  function renderAvailability() {
+    setStatus('available', 'Available', 'No registration found in the registry');
+    syncHistoryStatus('available');
+    showRegisterLinks();
+  }
 
-function getDomainAge(isoDate) {
-  try {
-    const ms = Date.now() - new Date(isoDate);
-    const years = Math.floor(ms / (86400000 * 365));
-    const months = Math.floor(ms / (86400000 * 30));
-    if (years >= 1) return `${years}y old`;
-    if (months >= 1) return `${months}mo old`;
-    return 'just registered';
-  } catch { return null; }
-}
+  function renderTldWarning(tld) {
+    ui.rdapWarn.textContent = `RDAP coverage for .${tld} is incomplete — this result may be inaccurate. Verify manually before registering.`;
+    ui.rdapWarn.style.display = '';
+    setStatus('error', 'Unknown', `Registry returned no data for .${tld}`);
+    syncHistoryStatus('error');
+    showRegisterLinks();
+  }
 
-// Run
-checkRDAP(domain);
-checkWayback(domain);
-checkDNS(domain);
+  function renderRegistered(data) {
+    const statuses = getStatuses(data);
+    const expires = data.events?.find(e => e.eventAction === 'expiration')?.eventDate;
+    const created = data.events?.find(e => e.eventAction === 'registration')?.eventDate;
+    const updated = data.events?.find(e => e.eventAction === 'last changed')?.eventDate;
+    const expiryInfo = getExpiryInfo(expires);
+    const context = buildStatusContext(statuses, expiryInfo);
+
+    setStatus('registered', context.headline, context.subtext);
+    syncHistoryStatus(context.historyBucket);
+
+    renderRdapTable({ data, statuses, created, updated, expires, expiryInfo });
+    renderActionSection({ context, expires, expiryInfo });
+  }
+
+  function renderRdapTable({ data, statuses, created, updated, expires, expiryInfo }) {
+    const rows = [];
+    const registrant = data.entities?.find(e => e.roles?.includes('registrant'));
+    if (registrant) {
+      const vcard = registrant.vcardArray?.[1];
+      const org = vcard?.find(v => v[0] === 'org')?.[3];
+      const fn = vcard?.find(v => v[0] === 'fn')?.[3];
+      if (org) rows.push(row('Registrant', org));
+      else if (fn && fn !== 'REDACTED FOR PRIVACY') rows.push(row('Registrant', fn));
+    }
+
+    const registrar = data.entities?.find(e => e.roles?.includes('registrar'));
+    if (registrar) {
+      const fn = registrar.vcardArray?.[1]?.find(v => v[0] === 'fn')?.[3];
+      if (fn) rows.push(row('Registrar', fn));
+    }
+
+    if (created) {
+      const age = getDomainAge(created);
+      rows.push(row('Created', `${formatDate(created)}${age ? `  (${age})` : ''}`));
+    }
+
+    if (expires) {
+      let cls = 'expiry-row';
+      if (expiryInfo?.isExpired) cls += expiryInfo.daysExpired > 30 ? ' expiry-danger' : ' expiry-warn';
+      else if (expiryInfo?.daysUntil <= 30) cls += ' expiry-warn';
+      else cls += ' expiry-ok';
+      const rel = expiryInfo?.isExpired
+        ? `${formatDate(expires)}  (${expiryInfo.daysExpired}d ago)`
+        : `${formatDate(expires)}  (${relativeTime(expires)})`;
+      rows.push(row('Expires', rel, cls));
+    }
+
+    if (updated) rows.push(row('Updated', `${formatDate(updated)}  (${relativeTime(updated)})`));
+    if (statuses.length) rows.push(row('Status', statuses.slice(0, 3).join(', ')));
+
+    const ns = data.nameservers?.slice(0, 3).map(n => n.ldhName?.toLowerCase()).filter(Boolean);
+    if (ns?.length) rows.push(row('Nameservers', ns.join('<br>')));
+
+    const whois = data.whois || {};
+    if (whois.createdDate && !created) rows.push(row('Created', whois.createdDate));
+    if (whois.expiryDate && !expires) rows.push(row('Expires', whois.expiryDate));
+    if (whois.registrar && !registrar) rows.push(row('Registrar', whois.registrar));
+
+    if (!rows.length) return;
+    ui.rdapSection.style.display = '';
+    ui.rdapTable.innerHTML = rows.map(renderRow).join('');
+  }
+
+  function renderActionSection({ context, expires, expiryInfo }) {
+    const { isDropping, isExpired } = context;
+    ui.actionSection.style.display = '';
+    ui.dropDate.style.display = 'none';
+
+    if (isDropping && expires) {
+      renderDropSection({ expires, expiryInfo, context });
+      return;
+    }
+
+    if (isExpired) {
+      ui.actionLabel.textContent = 'Check if for sale';
+      ui.actionLinks.innerHTML = buildLinks('expiredSale');
+      ui.actionNote.innerHTML = affiliateNote();
+      return;
+    }
+
+    ui.actionLabel.textContent = 'Check if for sale';
+    ui.actionLinks.innerHTML = buildLinks('sale');
+    ui.actionNote.innerHTML = affiliateNote();
+  }
+
+  function renderDropSection({ expires, expiryInfo, context }) {
+    const estimatedDrop = new Date(new Date(expires).getTime() + 75 * 86400000);
+    const isEstimate = !context.pendingDelete;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const alreadyDropped = estimatedDrop < today;
+
+    ui.dropDate.style.display = '';
+
+    if (alreadyDropped) {
+      const daysAgo = Math.floor((today - estimatedDrop) / 86400000);
+      setStatus('registered', 'Past Drop Window', 'Estimated drop date has passed - may already be available');
+      syncHistoryStatus('expired');
+      ui.actionLabel.textContent = 'May have already dropped - check now';
+      ui.dropDate.textContent = `Estimated drop was ${formatDate(estimatedDrop.toISOString(), true)} (${daysAgo}d ago)${isEstimate ? ' - estimated' : ''}`;
+      ui.actionLinks.innerHTML = buildLinks('register') + buildLinks('dropAuction');
+      ui.actionNote.innerHTML = dropNote();
+      return;
+    }
+
+    const daysUntil = Math.ceil((estimatedDrop - today) / 86400000);
+    ui.actionLabel.textContent = 'Domain dropping soon - backorder now';
+    ui.dropDate.textContent = `Estimated drop: ${formatDate(estimatedDrop.toISOString(), true)} (in ${daysUntil}d)${isEstimate ? ' - estimated' : ''}`;
+    ui.actionLinks.innerHTML = buildLinks('dropBackorder');
+    ui.actionNote.innerHTML = 'Timelines vary by registrar and TLD. Links may include affiliate referrals - supports Lapsed.';
+  }
+
+  function showRegisterLinks() {
+    ui.actionSection.style.display = '';
+    ui.actionLabel.textContent = 'Register this domain';
+    ui.dropDate.style.display = 'none';
+    ui.actionLinks.innerHTML = buildLinks('register');
+    ui.actionNote.innerHTML = affiliateNote();
+  }
+
+  function buildLinks(setName) {
+    const defs = LINK_SETS[setName] || [];
+    return defs.map(def => linkButton(def.label, def.href(domainInfo.ascii), {
+      variant: def.variant,
+      title: typeof def.title === 'function' ? def.title(domainInfo.ascii) : def.title
+    })).join('');
+  }
+
+  function linkDef(label, hrefFn, variant = 'default', titleFn) {
+    return { label, href: hrefFn, variant, title: titleFn };
+  }
+
+  function linkButton(label, href, { variant = 'default', title } = {}) {
+    const cls = variant === 'primary' ? 'pill primary' : 'pill';
+    const safeTitle = title || label;
+    return `<a href="${href}" target="_blank" rel="noopener" class="${cls}" title="${safeTitle}">${label}</a>`;
+  }
+
+  function affiliateNote() {
+    return 'Links may include affiliate referrals - supports Lapsed.';
+  }
+
+  function dropNote() {
+    return 'If not available to register, it may have been caught at auction. Links may include affiliate referrals - supports Lapsed.';
+  }
+
+  function renderWayback(dateStr, url) {
+    ui.waybackSection.style.display = '';
+    ui.waybackBlock.innerHTML = `<span>Last snapshot ${dateStr}</span>${linkButton('View snapshot', url, { title: `View ${domainInfo.ascii} on Wayback` })}`;
+  }
+
+  async function checkWayback(domain) {
+    try {
+      const res = await fetch(`https://archive.org/wayback/available?url=${domain}`);
+      const data = await res.json();
+      const snap = data?.archived_snapshots?.closest;
+      if (!snap?.available) return;
+      const ts = snap.timestamp;
+      const date = `${ts.slice(0, 4)}-${ts.slice(4, 6)}-${ts.slice(6, 8)}`;
+      const url = `https://web.archive.org/web/${ts}/https://${domain}`;
+      renderWayback(date, url);
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  async function checkDNS(domain) {
+    const types = ['A', 'MX', 'NS'];
+    const results = {};
+
+    await Promise.all(types.map(async (type) => {
+      try {
+        const res = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${type}`, {
+          headers: { 'Accept': 'application/dns-json' }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.Status !== 0 || !data.Answer?.length) return;
+        results[type] = data.Answer.map(r => r.data).filter(Boolean);
+      } catch (e) {
+        // ignore
+      }
+    }));
+
+    if (!Object.keys(results).length) return;
+
+    ui.dnsSection.style.display = '';
+    ui.dnsTable.innerHTML = Object.entries(results).map(([type, values]) =>
+      values.slice(0, 3).map((val, index) => `<tr><td>${index === 0 ? type : ''}</td><td>${val}</td></tr>`).join('')
+    ).join('');
+
+    if (results.A?.length) {
+      ui.dnsInsight.innerHTML = `<div class="dns-insight alive">DNS resolves to ${results.A[0]} - server is reachable but the site is down. Domain is actively owned.</div>`;
+    } else if (results.MX?.length) {
+      ui.dnsInsight.innerHTML = '<div class="dns-insight alive">Has mail servers but no web presence. Domain is used for email - actively owned.</div>';
+    } else if (results.NS?.length) {
+      ui.dnsInsight.innerHTML = '<div class="dns-insight parked">NS records exist but no A or MX - domain may be parked or unconfigured.</div>';
+    }
+  }
+
+  function linkButtonStatus(type) {
+    const allowed = new Set(['available', 'registered', 'expired', 'error']);
+    return allowed.has(type) ? type : null;
+  }
+
+  function setStatus(type, headline, subtext) {
+    ui.statusDot.className = `status-dot ${type}`;
+    ui.statusHeadline.className = `status-headline ${type}`;
+    ui.statusHeadline.innerHTML = headline;
+    ui.statusSub.innerHTML = subtext || '';
+  }
+
+  function syncHistoryStatus(status) {
+    const normalized = linkButtonStatus(status);
+    if (!normalized || state.historyStatus === normalized) return;
+    state.historyStatus = normalized;
+    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+    try {
+      chrome.runtime.sendMessage({ type: 'lapsedStatus', domain: domainInfo.ascii, status: normalized });
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  function buildStatusContext(statuses, expiryInfo) {
+    const normalized = statuses.map(s => s.toLowerCase());
+    const hasClientHold = normalized.some(s => s.includes('clienthold') || s.includes('client hold'));
+    const hasServerHold = normalized.some(s => s.includes('serverhold') || s.includes('server hold'));
+    const pendingDelete = normalized.some(s => s.includes('pendingdelete') || s.includes('pending delete'));
+    const redemption = normalized.some(s => s.includes('redemption'));
+
+    if (hasClientHold) {
+      return { headline: 'On Hold', subtext: 'Suspended by registrar · owner may have billing issues', historyBucket: 'registered', pendingDelete: false, isDropping: false, isExpired: false };
+    }
+    if (hasServerHold) {
+      return { headline: 'Suspended', subtext: 'Suspended by registry', historyBucket: 'registered', pendingDelete: false, isDropping: false, isExpired: false };
+    }
+    if (pendingDelete || (expiryInfo?.isExpired && expiryInfo.daysExpired > 60)) {
+      return { headline: 'Pending Delete', subtext: expiryInfo ? `Expired ${expiryInfo.daysExpired} days ago · cannot be renewed · dropping soon` : 'Cannot be renewed · dropping soon', historyBucket: 'expired', pendingDelete: true, isDropping: true, isExpired: false };
+    }
+    if (redemption || (expiryInfo?.isExpired && expiryInfo.daysExpired > 30)) {
+      return { headline: 'Redemption Period', subtext: expiryInfo ? `Expired ${expiryInfo.daysExpired} days ago · expensive to reclaim, likely abandoned` : 'Expensive to reclaim', historyBucket: 'expired', pendingDelete: false, isDropping: false, isExpired: true };
+    }
+    if (expiryInfo?.isExpired) {
+      return { headline: 'Expired', subtext: `Expired ${expiryInfo.daysExpired} days ago · owner can still renew`, historyBucket: 'expired', pendingDelete: false, isDropping: false, isExpired: true };
+    }
+    if (expiryInfo && expiryInfo.daysUntil <= 30) {
+      return { headline: 'Registered', subtext: `Expires in ${expiryInfo.daysUntil} days`, historyBucket: 'registered', pendingDelete: false, isDropping: false, isExpired: false };
+    }
+    return { headline: 'Registered', subtext: expiryInfo?.daysUntil ? `Valid until ${formatDate(expiryInfo.targetDate || '')}` : 'Owned and registered', historyBucket: 'registered', pendingDelete: false, isDropping: false, isExpired: false };
+  }
+
+  function getStatuses(data) {
+    return data.status || data.whois?.status || [];
+  }
+
+  function row(key, value, cls = '') {
+    return { key, value, cls };
+  }
+
+  function renderRow({ key, value, cls }) {
+    return `<tr class="${cls}"><td>${key}</td><td>${value}</td></tr>`;
+  }
+
+  function getTLDWarning(tld) {
+    const knownPartial = new Set(['co', 'tk', 'ml', 'ga', 'cf', 'gq', 'pw', 'cc', 'tv', 'ws', 'nu', 'ms', 'sc', 'vc', 'dm', 'ag', 'ai', 'sh', 'ac']);
+    const commonGTLDs = new Set(['info', 'name', 'mobi', 'jobs', 'aero', 'coop', 'museum', 'travel']);
+    if (knownPartial.has(tld?.toLowerCase() || '')) return tld;
+    if (tld && tld.length > 3 && !commonGTLDs.has(tld.toLowerCase())) return tld;
+    return null;
+  }
+
+  async function tryAlternativeRDAP(domain, tld) {
+    const altServers = {
+      'co': 'https://rdap.centralnic.com/domain/',
+      'io': 'https://rdap.nic.io/domain/',
+      'app': 'https://rdap.nic.google/domain/',
+      'dev': 'https://rdap.nic.google/domain/',
+      'page': 'https://rdap.nic.google/domain/',
+      'ai': 'https://rdap.nic.ai/domain/'
+    };
+    const server = altServers[tld?.toLowerCase() || ''];
+    if (!server) return null;
+    try {
+      const res = await fetch(`${server}${domain}`);
+      if (res.ok) return await res.json();
+    } catch (e) {
+      // ignore
+    }
+    return null;
+  }
+
+  async function tryWhoisFallback(domain) {
+    try {
+      const res = await fetch(`https://whois.iana.org/${domain}`);
+      if (!res.ok) return null;
+      const text = await res.text();
+      const whois = {};
+      for (const line of text.split('\n')) {
+        const [key, ...vals] = line.split(':');
+        if (!key || !vals.length) continue;
+        const value = vals.join(':').trim();
+        const k = key.trim().toLowerCase();
+        if (k === 'created') whois.createdDate = value;
+        if (k === 'expires') whois.expiryDate = value;
+        if (k === 'registrar') whois.registrar = value;
+        if (k === 'status') {
+          whois.status = whois.status || [];
+          whois.status.push(value);
+        }
+      }
+      if (whois.createdDate || whois.expiryDate || whois.registrar) return { whois, events: [] };
+    } catch (e) {
+      // ignore
+    }
+    return null;
+  }
+
+  function formatDate(iso, utc = false) {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', ...(utc ? { timeZone: 'UTC' } : {}) });
+    } catch { return iso; }
+  }
+
+  function relativeTime(iso) {
+    try {
+      const diff = new Date(iso) - Date.now();
+      const days = Math.round(Math.abs(diff) / 86400000);
+      const past = diff < 0;
+      if (days === 0) return 'today';
+      if (days < 31) return past ? `${days}d ago` : `in ${days}d`;
+      if (days < 365) {
+        const months = Math.round(days / 30);
+        return past ? `${months}mo ago` : `in ${months}mo`;
+      }
+      const years = Math.round(days / 365);
+      return past ? `${years}y ago` : `in ${years}y`;
+    } catch { return ''; }
+  }
+
+  function getExpiryInfo(isoDate) {
+    if (!isoDate) return null;
+    try {
+      const diff = new Date(isoDate) - Date.now();
+      const days = Math.ceil(diff / 86400000);
+      if (days >= 0) return { daysUntil: days, targetDate: isoDate };
+      return { isExpired: true, daysExpired: Math.abs(days), targetDate: isoDate };
+    } catch { return null; }
+  }
+
+  function getDomainAge(isoDate) {
+    try {
+      const delta = Date.now() - new Date(isoDate);
+      const years = Math.floor(delta / (86400000 * 365));
+      const months = Math.floor(delta / (86400000 * 30));
+      if (years >= 1) return `${years}y old`;
+      if (months >= 1) return `${months}mo old`;
+      return 'just registered';
+    } catch { return null; }
+  }
+
+  function createDomainInfo(params) {
+    const ascii = params.get('domain') || 'unknown.com';
+    const originalUrl = params.get('originalUrl') || `https://${ascii}`;
+    const display = decodePunycode(ascii);
+    const displayParts = display.split('.');
+    const displayExt = displayParts.length > 1 ? '.' + displayParts.slice(1).join('.') : (ascii.includes('.') ? '.' + ascii.split('.').slice(1).join('.') : '');
+    const tld = ascii.split('.').slice(1).join('.') || '';
+    return {
+      ascii,
+      display,
+      displayName: displayParts[0],
+      displayExt: displayExt || '',
+      tld,
+      originalUrl
+    };
+  }
+
+  function decodePunycode(domain) {
+    try {
+      return new URL(`https://${domain}`).hostname;
+    } catch {
+      return domain;
+    }
+  }
+
+  function mapElements(ids) {
+    return ids.reduce((acc, id) => {
+      acc[id] = document.getElementById(id);
+      return acc;
+    }, {});
+  }
+})();

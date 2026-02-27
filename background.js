@@ -1,80 +1,91 @@
 // Lapsed - background service worker
 
-chrome.webNavigation.onErrorOccurred.addListener(async (details) => {
-  if (details.frameId !== 0) return;
+const DOMAIN_ERRORS = new Set([
+  'ERR_NAME_NOT_RESOLVED',
+  'ERR_CONNECTION_REFUSED',
+  'ERR_CONNECTION_TIMED_OUT',
+  'ERR_ADDRESS_UNREACHABLE',
+  'ERR_INTERNET_DISCONNECTED',
+  'ERR_NAME_RESOLUTION_FAILED'
+]);
 
-  const domainErrors = [
-    "ERR_NAME_NOT_RESOLVED",
-    "ERR_CONNECTION_REFUSED",
-    "ERR_CONNECTION_TIMED_OUT",
-    "ERR_ADDRESS_UNREACHABLE",
-    "ERR_INTERNET_DISCONNECTED",
-    "ERR_NAME_RESOLUTION_FAILED"
-  ];
+const STORAGE_KEY = 'failureHistory';
+const HISTORY_LIMIT = 10;
+const STATUS_BUCKETS = new Set(['available', 'registered', 'expired', 'error']);
 
-  const isDomainError = domainErrors.some(e => details.error.includes(e));
-  if (!isDomainError) return;
-
-  try {
-    const url = new URL(details.url);
-    const domain = url.hostname;
-
-    if (domain === 'localhost' || /^\d{1,3}(\.\d{1,3}){3}$/.test(domain)) return;
-
-    // Add to failure history (max 10 entries)
-    const stored = await chrome.storage.local.get(['failureHistory']);
-    const history = stored.failureHistory || [];
-
-    // Remove duplicate if exists, then prepend
-    const filtered = history.filter(h => h.domain !== domain);
-    filtered.unshift({
-      domain,
-      url: details.url,
-      ts: Date.now(),
-      status: 'unknown'
-    });
-
-    await chrome.storage.local.set({
-      failureHistory: filtered.slice(0, 10)
-    });
-
-    chrome.tabs.update(details.tabId, {
-      url: chrome.runtime.getURL(
-        `lapsed.html?domain=${encodeURIComponent(domain)}&originalUrl=${encodeURIComponent(details.url)}`
-      )
-    });
-  } catch (e) {
-    console.error('Lapsed error:', e);
-  }
+chrome.webNavigation.onErrorOccurred.addListener((details) => {
+  handleNavigationError(details).catch(err => console.error('Lapsed error:', err));
 });
 
 chrome.runtime.onMessage.addListener((message) => {
-  if (message?.type === 'lapsedStatus' && message.domain) {
-    updateFailureHistoryStatus(message.domain, message.status)
-      .catch(err => console.error('Failed to sync status from lapsed page:', err));
-  }
+  if (message?.type !== 'lapsedStatus') return;
+  if (!message.domain) return;
+  updateFailureHistoryStatus(message.domain, message.status)
+    .catch(err => console.error('Failed to sync status from lapsed page:', err));
 });
 
+async function handleNavigationError(details) {
+  if (details.frameId !== 0) return;
+  if (!isDomainError(details.error)) return;
+
+  const domain = extractDomain(details.url);
+  if (!domain || isLocalhost(domain)) return;
+
+  await prependToHistory({
+    domain,
+    url: details.url,
+    ts: Date.now(),
+    status: 'unknown'
+  });
+
+  chrome.tabs.update(details.tabId, {
+    url: chrome.runtime.getURL(
+      `lapsed.html?domain=${encodeURIComponent(domain)}&originalUrl=${encodeURIComponent(details.url)}`
+    )
+  });
+}
+
+async function prependToHistory(entry) {
+  const stored = await chrome.storage.local.get([STORAGE_KEY]);
+  const history = stored[STORAGE_KEY] || [];
+  const filtered = history.filter(item => item.domain !== entry.domain);
+  filtered.unshift(entry);
+  await chrome.storage.local.set({ [STORAGE_KEY]: filtered.slice(0, HISTORY_LIMIT) });
+}
+
 async function updateFailureHistoryStatus(domain, status) {
-  try {
-    const normalized = normalizeStatus(status);
-    if (!normalized) return;
+  const normalized = normalizeStatus(status);
+  if (!normalized) return;
 
-    const stored = await chrome.storage.local.get(['failureHistory']);
-    const history = stored.failureHistory || [];
-    const idx = history.findIndex(item => item.domain === domain);
-    if (idx === -1) return;
+  const stored = await chrome.storage.local.get([STORAGE_KEY]);
+  const history = stored[STORAGE_KEY] || [];
+  const idx = history.findIndex(item => item.domain === domain);
+  if (idx === -1) return;
+  if (history[idx].status === normalized) return;
 
-    if (history[idx].status === normalized) return;
-    history[idx].status = normalized;
-    await chrome.storage.local.set({ failureHistory: history });
-  } catch (e) {
-    console.error('Failed to update failure history status:', e);
-  }
+  history[idx].status = normalized;
+  await chrome.storage.local.set({ [STORAGE_KEY]: history });
 }
 
 function normalizeStatus(status) {
-  const allowed = new Set(['available', 'registered', 'expired', 'error']);
-  if (!status || !allowed.has(status)) return null;
+  if (!status || !STATUS_BUCKETS.has(status)) return null;
   return status;
+}
+
+function isDomainError(error) {
+  if (!error) return false;
+  return Array.from(DOMAIN_ERRORS).some(code => error.includes(code));
+}
+
+function extractDomain(urlString) {
+  try {
+    return new URL(urlString).hostname;
+  } catch {
+    return null;
+  }
+}
+
+function isLocalhost(hostname) {
+  if (hostname === 'localhost') return true;
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
 }

@@ -1,61 +1,91 @@
 // Lapsed - popup script
 
-function openLapsed(domain, originalUrl) {
-  const url = chrome.runtime.getURL(
-    `lapsed.html?domain=${encodeURIComponent(domain)}&originalUrl=${encodeURIComponent(originalUrl || 'https://' + domain)}`
-  );
-  chrome.tabs.create({ url });
-  window.close();
-}
+(() => {
+  const ui = mapElements(['domainInput', 'checkBtn', 'recentList']);
+  const STATUS_CLASS = {
+    available: 'available',
+    registered: 'registered',
+    expired: 'expired'
+  };
 
-// Manual check
-document.getElementById('checkBtn').addEventListener('click', () => {
-  const val = document.getElementById('domainInput').value.trim()
-    .replace(/^https?:\/\//, '')
-    .replace(/\/.*$/, '')
-    .toLowerCase();
-  if (val) openLapsed(val, 'https://' + val);
-});
+  init();
 
-document.getElementById('domainInput').addEventListener('keydown', e => {
-  if (e.key === 'Enter') document.getElementById('checkBtn').click();
-});
+  function init() {
+    bindEvents();
+    loadHistory();
+  }
 
-// Load recent failures
-chrome.storage.local.get(['failureHistory'], (data) => {
-  const history = (data.failureHistory || []).slice(0, 6);
-  const list = document.getElementById('recentList');
+  function bindEvents() {
+    ui.checkBtn.addEventListener('click', handleManualCheck);
+    ui.domainInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleManualCheck();
+    });
+  }
 
-  if (!history.length) return;
+  function handleManualCheck() {
+    const parsed = parseDomainInput(ui.domainInput.value);
+    if (!parsed) return;
+    openLapsed(parsed);
+  }
 
-  list.innerHTML = history.map(item => {
+  function parseDomainInput(value) {
+    const trimmed = (value || '').trim();
+    if (!trimmed) return null;
+    const normalized = trimmed
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/.*$/, '')
+      .toLowerCase();
+    return normalized || null;
+  }
+
+  function openLapsed(domain, originalUrl) {
+    const url = chrome.runtime.getURL(
+      `lapsed.html?domain=${encodeURIComponent(domain)}&originalUrl=${encodeURIComponent(originalUrl || 'https://' + domain)}`
+    );
+    chrome.tabs.create({ url });
+    window.close();
+  }
+
+  function loadHistory() {
+    chrome.storage.local.get(['failureHistory'], (data) => {
+      const history = (data.failureHistory || []).slice(0, 6);
+      if (!history.length) return;
+      ui.recentList.innerHTML = history.map(renderHistoryItem).join('');
+      ui.recentList.querySelectorAll('.recent-item').forEach((el) => {
+        el.addEventListener('click', () => openLapsed(el.dataset.domain, el.dataset.url));
+      });
+    });
+  }
+
+  function renderHistoryItem(item) {
     const ago = timeAgo(item.ts);
-    const status = item.status || '';
-    const dotCls = status === 'available' ? 'available'
-      : status === 'registered' ? 'registered'
-        : status === 'expired' ? 'expired'
-          : '';
+    const statusClass = STATUS_CLASS[item.status] || '';
+    const safeUrl = item.url || '';
     return `
-      <div class="recent-item" data-domain="${item.domain}" data-url="${item.url || ''}">
+      <div class="recent-item" data-domain="${item.domain}" data-url="${safeUrl}">
         <span class="recent-domain">${item.domain}</span>
         <span class="recent-meta">
           <span class="recent-time">${ago}</span>
-          <span class="recent-status ${dotCls}"></span>
+          <span class="recent-status ${statusClass}"></span>
         </span>
-      </div>`;
-  }).join('');
+      </div>
+    `;
+  }
 
-  list.querySelectorAll('.recent-item').forEach(el => {
-    el.addEventListener('click', () => openLapsed(el.dataset.domain, el.dataset.url));
-  });
-});
+  function timeAgo(ts) {
+    const diff = Date.now() - ts;
+    const minutes = Math.floor(diff / 60000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    return `${Math.floor(hours / 24)}d ago`;
+  }
 
-function timeAgo(ts) {
-  const diff = Date.now() - ts;
-  const m = Math.floor(diff / 60000);
-  if (m < 1) return 'just now';
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
-}
+  function mapElements(ids) {
+    return ids.reduce((acc, id) => {
+      acc[id] = document.getElementById(id);
+      return acc;
+    }, {});
+  }
+})();
