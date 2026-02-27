@@ -81,7 +81,7 @@ async function checkRDAP(domain) {
   // Check for expiry countdown
   const expires = data.events?.find(e => e.eventAction === 'expiration')?.eventDate;
   const expiryInfo = getExpiryInfo(expires);
-  const isExpired = expiryInfo && expiryInfo.class === 'expiry-expired';
+  const isExpired = expiryInfo && (expiryInfo.class === 'expiry-expired' || expiryInfo.stage === 'Grace period' || expiryInfo.stage === 'Redemption period' || expiryInfo.stage === 'Pending delete' || expiryInfo.stage === 'Likely dropped');
   
   // Add source indicator
   const sourceIndicator = `<span style="color:var(--muted);font-size:0.6rem;margin-left:8px">via ${source}</span>`;
@@ -90,12 +90,23 @@ async function checkRDAP(domain) {
   if (isExpired) {
     statusDisplay.className = 'status-display status-taken';
     statusDisplay.querySelector('.status-text').innerHTML = 'Expired';
-    statusSub.innerHTML = `<span class="expiry-badge expiry-expired">${expiryInfo.text}</span>${sourceIndicator}`;
+    
+    // Show stage and action for expired domains
+    if (expiryInfo.stage) {
+      const badgeClass = (expiryInfo.stage === 'Pending delete' || expiryInfo.stage === 'Likely dropped') ? 'expiry-expired' : 'expiry-soon';
+      statusSub.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <span class="expiry-badge ${badgeClass}">${expiryInfo.stage}</span>
+          <span style="font-size:0.65rem;color:var(--muted)">${expiryInfo.action}</span>
+        </div>${sourceIndicator}`;
+    } else {
+      statusSub.innerHTML = `<span class="expiry-badge expiry-expired">${expiryInfo.text}</span>${sourceIndicator}`;
+    }
   } else {
     statusDisplay.className = 'status-display status-taken';
     statusDisplay.querySelector('.status-text').innerHTML = 'Registered';
     if (expiryInfo) {
-      statusSub.innerHTML = `<span class="expiry-badge ${expiryInfo.class}">${expiryInfo.text}</span>${sourceIndicator}`;
+      statusSub.innerHTML = `<span class="expiry-badge ${expiryInfo.class}">Expires in ${expiryInfo.text}</span>${sourceIndicator}`;
     } else {
       statusSub.innerHTML = `This domain is currently registered${sourceIndicator}`;
     }
@@ -159,13 +170,28 @@ async function checkRDAP(domain) {
   const forSaleLinks = document.getElementById('forSaleLinks');
   if (forSaleLinks) {
     forSaleLinks.classList.add('visible');
-    forSaleLinks.innerHTML = `
-      <div class="registrar-label">Check if domain is for sale:</div>
-      <div class="registrar-grid">
-        <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="btn btn-warn">Sedo</a>
-        <a href="https://www.afternic.com/search?domain=${domain}" target="_blank" rel="noopener" class="btn btn-warn">Afternic</a>
-      </div>
-    `;
+    
+    // If domain is in pending delete or likely dropped, show drop-catching links
+    const isExpiring = expiryInfo && (expiryInfo.stage === 'Pending delete' || expiryInfo.stage === 'Likely dropped');
+    
+    if (isExpiring) {
+      forSaleLinks.innerHTML = `
+        <div class="registrar-label" style="color:var(--danger)">⚠️ Domain likely dropping - backorder now:</div>
+        <div class="registrar-grid">
+          <a href="https://www.dropcatch.com/search?q=${domain}" target="_blank" rel="noopener" class="btn btn-warn">DropCatch</a>
+          <a href="https://www.namejet.com/Pages/Auction/${domain}" target="_blank" rel="noopener" class="btn btn-warn">NameJet</a>
+          <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="btn btn-ghost">Sedo</a>
+        </div>
+      `;
+    } else {
+      forSaleLinks.innerHTML = `
+        <div class="registrar-label">Check if domain is for sale:</div>
+        <div class="registrar-grid">
+          <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="btn btn-warn">Sedo</a>
+          <a href="https://www.afternic.com/search?domain=${domain}" target="_blank" rel="noopener" class="btn btn-warn">Afternic</a>
+        </div>
+      `;
+    }
   }
 }
 
@@ -292,13 +318,40 @@ function getExpiryInfo(isoDate) {
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     
     if (diffDays < 0) {
-      return { text: `Expired ${Math.abs(diffDays)} days ago`, class: 'expiry-expired' };
+      const daysExpired = Math.abs(diffDays);
+      let stage, action, className;
+      
+      if (daysExpired <= 30) {
+        stage = 'Grace period';
+        action = 'Owner can still renew cheaply';
+        className = 'expiry-soon';
+      } else if (daysExpired <= 60) {
+        stage = 'Redemption period';
+        action = 'Owner can reclaim but expensive (~$100-200)';
+        className = 'expiry-soon';
+      } else if (daysExpired <= 75) {
+        stage = 'Pending delete';
+        action = 'About to drop - backorder now!';
+        className = 'expiry-expired';
+      } else {
+        stage = 'Likely dropped';
+        action = 'May be available - try to register';
+        className = 'expiry-expired';
+      }
+      
+      return { 
+        text: `${daysExpired} days ago`, 
+        class: className,
+        stage,
+        action,
+        daysExpired
+      };
     } else if (diffDays <= 30) {
-      return { text: `Expires in ${diffDays} days`, class: 'expiry-soon' };
+      return { text: `${diffDays} days`, class: 'expiry-soon', stage: 'Active', action: 'Auto-renew likely' };
     } else if (diffDays <= 90) {
-      return { text: `Expires in ${diffDays} days`, class: 'expiry-soon' };
+      return { text: `${diffDays} days`, class: 'expiry-soon', stage: 'Active', action: 'Not expiring soon' };
     } else {
-      return { text: `Expires in ${diffDays} days`, class: 'expiry-healthy' };
+      return { text: `${diffDays} days`, class: 'expiry-healthy', stage: 'Active', action: 'Healthy' };
     }
   } catch { return null; }
 }
