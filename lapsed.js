@@ -13,6 +13,7 @@ const displayDomain = decodePunycode(rawDomain);
 const domain = rawDomain;
 const domainParts = domain.split('.');
 const tld = domainParts.length > 1 ? domainParts.slice(1).join('.') : '';
+let syncedHistoryStatus = null;
 
 const displayParts = displayDomain.split('.');
 const displayName = displayParts[0];
@@ -22,6 +23,18 @@ document.getElementById('domainDisplay').innerHTML =
   `${displayName}<span class="ext">${displayExt}</span>`;
 document.title = `Lapsed · ${displayDomain}`;
 document.getElementById('retryBtn').onclick = () => { window.location.href = originalUrl; };
+
+function syncHistoryStatus(status) {
+  if (!status || syncedHistoryStatus === status) return;
+  if (!['available', 'registered', 'expired', 'error'].includes(status)) return;
+  syncedHistoryStatus = status;
+  if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+  try {
+    chrome.runtime.sendMessage({ type: 'lapsedStatus', domain, status });
+  } catch (e) {
+    // ignore
+  }
+}
 
 // Copy domain on click / keyboard
 const domainEl = document.getElementById('domainDisplay');
@@ -80,8 +93,10 @@ async function checkRDAP(domain) {
           warnEl.textContent = `RDAP coverage for .${warnTLD} is incomplete — this result may be inaccurate. Verify manually before registering.`;
           warnEl.style.display = '';
           setStatus('error', 'Unknown', `Registry returned no data for .${warnTLD}`);
+          syncHistoryStatus('error');
         } else {
           setStatus('available', 'Available', 'No registration found in the registry');
+          syncHistoryStatus('available');
         }
         showRegisterLinks(domain);
         return;
@@ -96,11 +111,12 @@ async function checkRDAP(domain) {
     if (whois) { data = whois; }
     else {
       setStatus('error', 'Lookup failed', 'Could not reach domain registry. Try again later.');
+      syncHistoryStatus('error');
       return;
     }
   }
 
-  if (!data) { setStatus('error', 'No data', 'Could not retrieve domain information.'); return; }
+  if (!data) { setStatus('error', 'No data', 'Could not retrieve domain information.'); syncHistoryStatus('error'); return; }
 
   const expires = data.events?.find(e => e.eventAction === 'expiration')?.eventDate;
   const expiryInfo = getExpiryInfo(expires);
@@ -135,6 +151,10 @@ async function checkRDAP(domain) {
     sub = expires ? `Valid until ${formatDate(expires)}` : 'Owned and registered';
   }
   setStatus('registered', headline, sub);
+  const historyBucket = (headline === 'Pending Delete' || headline === 'Redemption Period' || headline === 'Expired')
+    ? 'expired'
+    : 'registered';
+  syncHistoryStatus(historyBucket);
 
   // RDAP table
   const rows = [];
@@ -223,6 +243,7 @@ async function checkRDAP(domain) {
       if (alreadyDropped) {
         setStatus('registered', 'Past Drop Window',
           'Estimated drop date has passed - may already be available');
+        syncHistoryStatus('expired');
         actionLabel.textContent = 'May have already dropped - check now';
         const daysAgo = Math.floor((today - estimatedDrop) / 86400000);
         dropDateEl.textContent =
@@ -233,7 +254,7 @@ async function checkRDAP(domain) {
           <a href="https://www.dynadot.com/domain/search?q=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available on Dynadot">Dynadot</a>
           <a href="https://porkbun.com/checkout/search?q=${domain}" target="_blank" rel="noopener" class="pill primary" title="Check if ${domain} is available on Porkbun">Porkbun</a>
           <a href="https://www.dropcatch.com/domain/${domain}" target="_blank" rel="noopener" class="pill" title="Check if ${domain} was caught at auction on DropCatch">DropCatch</a>
-          <a href="https://www.namejet.com/Pages/Auction/${domain}" target="_blank" rel="noopener" class="pill" title="Check NameJet auction for ${domain}">NameJet</a>
+          <a href="https://www.namejet.com/store/basic.action?dom=${domain}" target="_blank" rel="noopener" class="pill" title="Check NameJet auction for ${domain}">NameJet</a>
         `;
         actionNote.innerHTML = 'If not available to register, it may have been caught at auction. Links may include affiliate referrals - supports Lapsed.';
       } else {
@@ -243,9 +264,9 @@ async function checkRDAP(domain) {
           `Estimated drop: ${formatDate(estimatedDrop.toISOString(), true)} (in ${daysUntil}d)${isEstimate ? ' - estimated' : ''}`;
         actionLinks.innerHTML = `
           <a href="https://www.dropcatch.com/domain/${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on DropCatch">DropCatch</a>
-          <a href="https://www.namejet.com/Pages/Auction/${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on NameJet">NameJet</a>
+          <a href="https://www.namejet.com/store/basic.action?dom=${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on NameJet">NameJet</a>
           <a href="https://www.dynadot.com/market/backorder?domain=${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on Dynadot">Dynadot</a>
-          <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="pill" title="Check ${domain} on Sedo marketplace">Sedo</a>
+          <a href="https://sedo.com/search/?keyword=${domain}" target="_blank" rel="noopener" class="pill" title="Check ${domain} on Sedo marketplace">Sedo</a>
         `;
         actionNote.innerHTML = 'Timelines vary by registrar and TLD. Links may include affiliate referrals - supports Lapsed.';
       }
@@ -253,7 +274,7 @@ async function checkRDAP(domain) {
   } else if (isExpired) {
     actionLabel.textContent = 'Check if for sale';
     actionLinks.innerHTML = `
-      <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Sedo">Sedo</a>
+      <a href="https://sedo.com/search/?keyword=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Sedo">Sedo</a>
       <a href="https://www.afternic.com/forsale/${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Afternic">Afternic</a>
       <a href="https://www.dynadot.com/market/backorder?domain=${domain}" target="_blank" rel="noopener" class="pill" title="Backorder ${domain} on Dynadot">Dynadot</a>
     `;
@@ -261,7 +282,7 @@ async function checkRDAP(domain) {
   } else {
     actionLabel.textContent = 'Check if for sale';
     actionLinks.innerHTML = `
-      <a href="https://sedo.com/search/?q=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Sedo">Sedo</a>
+      <a href="https://sedo.com/search/?keyword=${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Sedo">Sedo</a>
       <a href="https://www.afternic.com/forsale/${domain}" target="_blank" rel="noopener" class="pill" title="Search for ${domain} on Afternic">Afternic</a>
     `;
     actionNote.innerHTML = 'Links may include affiliate referrals - supports Lapsed.';
