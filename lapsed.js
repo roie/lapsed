@@ -225,11 +225,38 @@ async function tryWhoisFallback(domain) {
 async function checkWayback(domain) {
   const thumb = document.getElementById('waybackThumb');
   const meta = document.getElementById('waybackMeta');
-  let waybackUrl = null;
-  let urlscanUrl = null;
-  let urlscanThumb = null;
 
-  // Try Wayback Machine first
+  // Clear and show loading
+  thumb.innerHTML = `<div class="thumb-placeholder"><div class="emoji">⏳</div><div>Checking...</div></div>`;
+  meta.innerHTML = '';
+
+  // Try urlscan.io first (more reliable for screenshots)
+  try {
+    const res = await fetch(`https://urlscan.io/api/v1/search/?q=domain:${domain}&size=1`);
+    const data = await res.json();
+    const result = data?.results?.[0];
+
+    if (result) {
+      const urlscanUrl = result.result;
+      const urlscanThumb = result.screenshot;
+      
+      thumb.innerHTML = `<img src="${urlscanThumb}" alt="urlscan screenshot" loading="eager" />`;
+      thumb.onclick = () => window.open(urlscanUrl, '_blank');
+      thumb.style.cursor = 'pointer';
+      meta.innerHTML = `
+        <div class="wayback-date">urlscan.io snapshot</div>
+        <a href="https://urlscan.io/search/?q=${domain}" target="_blank" rel="noopener" class="btn btn-warn">View all →</a>
+      `;
+      
+      const img = thumb.querySelector('img');
+      img.onerror = () => showNoHistory(domain);
+      return;
+    }
+  } catch (e) {
+    console.log('urlscan check failed:', e);
+  }
+
+  // Try Wayback Machine as fallback
   try {
     const res = await fetch(`https://archive.org/wayback/available?url=${domain}`);
     const data = await res.json();
@@ -238,67 +265,42 @@ async function checkWayback(domain) {
     if (snap && snap.available) {
       const ts = snap.timestamp;
       const year = ts.slice(0, 4), month = ts.slice(4, 6), day = ts.slice(6, 8);
-      waybackUrl = `https://web.archive.org/web/${ts}/${domain}`;
+      const waybackUrl = `https://web.archive.org/web/${ts}/${domain}`;
       
-      // Try to get Wayback thumbnail
-      const waybackThumbUrl = `https://web.archive.org/web/${ts}/id_/${domain}`;
-      thumb.innerHTML = `<img src="${waybackThumbUrl}" alt="Wayback snapshot" loading="lazy" onerror="this.style.display='none'" />`;
+      // Wayback thumbnails are unreliable, just show a link card instead
+      thumb.innerHTML = `
+        <div class="thumb-placeholder" style="cursor:pointer" onclick="window.open('${waybackUrl}', '_blank')">
+          <div class="emoji">📜</div>
+          <div style="font-size:0.8rem">Archived on<br><span>${year}-${month}-${day}</span></div>
+          <div class="btn btn-warn" style="margin-top:10px">View Snapshot →</div>
+        </div>`;
       meta.innerHTML = `
-        <div class="wayback-date">Last snapshot: <span>${year}-${month}-${day}</span></div>
-        <a href="https://web.archive.org/web/*/${domain}" target="_blank" rel="noopener" class="btn btn-warn">View all →</a>
+        <div class="wayback-date">Wayback Machine snapshot found</div>
+        <a href="https://web.archive.org/web/*/${domain}" target="_blank" rel="noopener" class="btn btn-ghost">View all →</a>
       `;
+      return;
     }
   } catch (e) {
     console.log('Wayback check failed:', e);
   }
 
-  // If no Wayback snapshot, try urlscan.io
-  if (!waybackUrl) {
-    try {
-      const res = await fetch(`https://urlscan.io/api/v1/search/?q=domain:${domain}&size=1`);
-      const data = await res.json();
-      const result = data?.results?.[0];
+  // No history found
+  showNoHistory(domain);
 
-      if (result) {
-        urlscanUrl = result.result;
-        urlscanThumb = result.screenshot;
-        
-        thumb.innerHTML = `<img src="${urlscanThumb}" alt="urlscan screenshot" loading="lazy" onerror="this.style.display='none'" />`;
-        meta.innerHTML = `
-          <div class="wayback-date">urlscan.io result</div>
-          <a href="${urlscanUrl}" target="_blank" rel="noopener" class="btn btn-warn">View full →</a>
-        `;
-      }
-    } catch (e) {
-      console.log('urlscan check failed:', e);
-    }
-  }
-
-  // If neither has data, show placeholder
-  if (!waybackUrl && !urlscanUrl) {
+  function showNoHistory(d) {
     thumb.innerHTML = `
       <div class="thumb-placeholder">
         <div class="emoji">📭</div>
-        <div>No archived snapshots found<br>for <strong>${domain}</strong></div>
+        <div>No archived snapshots found<br>for <strong>${d}</strong></div>
       </div>`;
     meta.innerHTML = `
       <div class="wayback-date" style="color:var(--muted)">No history available</div>
       <div style="display:flex;gap:8px">
-        <a href="https://web.archive.org/web/*/${domain}" target="_blank" rel="noopener" class="btn btn-ghost">Wayback</a>
-        <a href="https://urlscan.io/search/?q=${domain}" target="_blank" rel="noopener" class="btn btn-ghost">urlscan</a>
+        <a href="https://web.archive.org/web/*/${d}" target="_blank" rel="noopener" class="btn btn-ghost">Wayback</a>
+        <a href="https://urlscan.io/search/?q=${d}" target="_blank" rel="noopener" class="btn btn-ghost">urlscan</a>
       </div>
     `;
   }
-
-  // Make thumbnail clickable - open primary source
-  thumb.onclick = () => {
-    const targetUrl = waybackUrl || urlscanUrl;
-    if (targetUrl) {
-      window.open(targetUrl, '_blank');
-    } else {
-      window.open(`https://web.archive.org/web/*/${domain}`, '_blank');
-    }
-  };
 }
 
 // DNS Lookup via Cloudflare DoH
