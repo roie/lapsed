@@ -315,5 +315,124 @@ function getDomainAge(isoDate) {
   } catch { return null; }
 }
 
+// DNS Lookup using Chrome's dns API
+async function checkDNS(domain) {
+  const dnsContent = document.getElementById('dnsContent');
+  
+  if (!chrome.dns) {
+    dnsContent.innerHTML = '<div style="color:var(--muted);font-size:0.7rem">DNS API not available</div>';
+    return;
+  }
+
+  const recordTypes = [
+    { type: 'A', name: 'A' },
+    { type: 'AAAA', name: 'AAAA' },
+    { type: 'MX', name: 'MX' },
+    { type: 'NS', name: 'NS' },
+    { type: 'TXT', name: 'TXT' }
+  ];
+
+  const results = { A: [], AAAA: [], MX: [], NS: [], TXT: [] };
+
+  for (const rec of recordTypes) {
+    try {
+      const promise = new Promise((resolve, reject) => {
+        chrome.dns.resolve(domain, (result) => {
+          if (chrome.runtime.lastError) {
+            reject(chrome.runtime.lastError);
+          } else {
+            resolve(result);
+          }
+        });
+      });
+      
+      const result = await promise;
+      if (result && result.resultCode === 0 && result.addresses) {
+        results[rec.type] = result.addresses;
+      }
+    } catch (e) {
+      // DNS query failed for this type - that's okay
+    }
+  }
+
+  // Build output
+  let html = '';
+  let hasRecords = false;
+
+  // A record - check if resolves
+  if (results.A?.length) {
+    hasRecords = true;
+    const ip = results.A[0];
+    html += `<div class="dns-row"><div class="dns-type">A</div><div class="dns-value">${ip}</div></div>`;
+    results.A.slice(1).forEach(ip => {
+      html += `<div class="dns-row"><div class="dns-type"></div><div class="dns-value">${ip}</div></div>`;
+    });
+  }
+
+  // AAAA record
+  if (results.AAAA?.length) {
+    hasRecords = true;
+    results.AAAA.forEach(ip => {
+      html += `<div class="dns-row"><div class="dns-type">AAAA</div><div class="dns-value">${ip}</div></div>`;
+    });
+  }
+
+  // MX record - important signal
+  if (results.MX?.length) {
+    hasRecords = true;
+    results.MX.forEach(mx => {
+      html += `<div class="dns-row"><div class="dns-type">MX</div><div class="dns-value">${mx}</div></div>`;
+    });
+  }
+
+  // NS records
+  if (results.NS?.length) {
+    hasRecords = true;
+    results.NS.forEach(ns => {
+      html += `<div class="dns-row"><div class="dns-type">NS</div><div class="dns-value">${ns}</div></div>`;
+    });
+  }
+
+  // TXT
+  if (results.TXT?.length) {
+    hasRecords = true;
+    results.TXT.forEach(txt => {
+      const truncated = txt.length > 50 ? txt.substring(0, 50) + '...' : txt;
+      html += `<div class="dns-row"><div class="dns-type">TXT</div><div class="dns-value" style="font-size:0.6rem">${truncated}</div></div>`;
+    });
+  }
+
+  // Show insight based on DNS state
+  if (hasRecords) {
+    if (results.A?.length) {
+      // Has A record - server is reachable but site is down
+      html += `<div class="dns-insight dns-alive">
+        ✓ Domain resolves to IP (${results.A[0]})<br>
+        Server is reachable but site is down — domain is owned
+      </div>`;
+    } else if (results.MX?.length) {
+      // Has MX but no A - domain has email but no website
+      html += `<div class="dns-insight dns-alive">
+        ✓ Domain has mail servers but no website<br>
+        Domain is actively used for email — someone owns it
+      </div>`;
+    } else {
+      // Has other records but no A or MX
+      html += `<div class="dns-insight dns-alive">
+        ✓ DNS records exist<br>
+        Domain is configured but not serving web/email
+      </div>`;
+    }
+  } else {
+    // No DNS at all
+    html += `<div class="dns-insight dns-dead">
+      ✗ No DNS records found<br>
+      Domain doesn't resolve — likely expired or misconfigured
+    </div>`;
+  }
+
+  dnsContent.innerHTML = html;
+}
+
 checkRDAP(domain);
 checkWayback(domain);

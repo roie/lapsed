@@ -6,7 +6,8 @@
   "permissions": [
     "webNavigation",
     "tabs",
-    "storage"
+    "storage",
+    "dns"
   ],
   "host_permissions": [
     "https://rdap.org/*",
