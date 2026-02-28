@@ -149,18 +149,31 @@
       border-radius: 50%;
       flex-shrink: 0;
       margin-top: 5px;
+      border: 2px solid rgba(255,255,255,0.4);
     }
 
-    .status-dot.checking  { background: var(--warn);     animation: pulse 1.2s ease infinite; }
-    .status-dot.available { background: var(--positive); }
-    .status-dot.registered{ background: var(--danger);   }
-    .status-dot.error     { background: var(--muted);    }
+    .status-dot.status-checking  { background: var(--warn);     animation: pulse 1.2s ease infinite; }
+    .status-dot.status-available { background: var(--positive); }
+    .status-dot.status-premium   { background: var(--accent); }
+    .status-dot.status-dropping  { background: var(--warn); }
+    .status-dot.status-grace     { background: #34e7e4; }
+    .status-dot.status-taken     { background: var(--danger); }
+    .status-dot.status-restricted{ background: var(--muted); }
+    .status-dot.status-error     { background: var(--muted); }
 
-    .status-headline { font-size: 1rem; font-weight: 600; line-height: 1.3; }
-    .status-headline.checking  { color: var(--warn); }
-    .status-headline.available { color: var(--positive); }
-    .status-headline.registered{ color: var(--danger); }
-    .status-headline.error     { color: var(--muted); }
+    .status-headline {
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .status-headline.status-checking  { color: var(--warn); }
+    .status-headline.status-available { color: var(--positive); }
+    .status-headline.status-premium   { color: var(--accent); }
+    .status-headline.status-dropping  { color: var(--warn); }
+    .status-headline.status-grace     { color: #34e7e4; }
+    .status-headline.status-taken     { color: var(--danger); }
+    .status-headline.status-restricted{ color: var(--muted); }
+    .status-headline.status-error     { color: var(--muted); }
 
     .status-sub {
       font-family: var(--mono);
@@ -340,9 +353,9 @@
   </div>
 
   <div class="status-bar">
-    <div class="status-dot checking" id="statusDot"></div>
+    <div class="status-dot status-checking" id="statusDot"></div>
     <div>
-      <div class="status-headline checking" id="statusHeadline">Checking<span class="loader"></span></div>
+      <div class="status-headline status-checking" id="statusHeadline">Checking<span class="loader"></span></div>
       <div class="status-sub" id="statusSub">Querying domain registry...</div>
     </div>
   </div>

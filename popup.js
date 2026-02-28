@@ -2,12 +2,13 @@
 
 (() => {
   const ui = mapElements(['domainInput', 'checkBtn', 'recentList']);
-  const STATUS_META = {
-    available: { class: 'available', label: 'Available' },
-    registered: { class: 'registered', label: 'Registered' },
-    expired: { class: 'expired', label: 'Expired' },
-    error: { class: 'error', label: 'RDAP error' },
-    pending: { class: 'pending', label: 'Checking' }
+  const STATUS_UNKNOWN_LABEL = 'Status unknown';
+  const LEGACY_STATUS_MAP = {
+    available: 'status-available',
+    registered: 'status-taken',
+    expired: 'status-dropping',
+    error: 'status-error',
+    pending: 'status-checking'
   };
 
   init();
@@ -61,9 +62,14 @@
 
   function renderHistoryItem(item) {
     const ago = timeAgo(item.ts);
-    const meta = STATUS_META[item.status] || {};
-    const statusClass = meta.class || '';
-    const statusLabel = item.statusLabel || meta.label || '';
+    const rawKey = sanitizeStatusKey(item.status);
+    const normalizedKey = rawKey
+      ? (rawKey.startsWith('status-')
+        ? rawKey
+        : (LEGACY_STATUS_MAP[rawKey] || `status-${rawKey}`))
+      : '';
+    const statusClass = normalizedKey || 'status-error';
+    const statusLabel = item.statusLabel || humanizeStatus(normalizedKey) || STATUS_UNKNOWN_LABEL;
     const safeUrl = item.url || '';
     const tooltip = statusLabel ? `title="${statusLabel}" aria-label="${statusLabel}"` : '';
     return `
@@ -92,5 +98,17 @@
       acc[id] = document.getElementById(id);
       return acc;
     }, {});
+  }
+  function sanitizeStatusKey(key) {
+    if (!key || typeof key !== 'string') return '';
+    return key.trim().toLowerCase();
+  }
+
+  function humanizeStatus(key) {
+    if (!key) return '';
+    return key.replace(/^status-/, '')
+      .split('-')
+      .map(part => part ? part[0].toUpperCase() + part.slice(1) : part)
+      .join(' ');
   }
 })();

@@ -16,6 +16,17 @@
     'waybackBlock', 'dnsSection', 'dnsTable', 'dnsInsight'
   ]);
 
+  const STATUS_KEYS = {
+    CHECKING: 'status-checking',
+    AVAILABLE: 'status-available',
+    PREMIUM: 'status-premium',
+    DROPPING: 'status-dropping',
+    GRACE: 'status-grace',
+    TAKEN: 'status-taken',
+    RESTRICTED: 'status-restricted',
+    ERROR: 'status-error'
+  };
+
   const LINK_SETS = {
     register: [
       linkDef('Namecheap', d => `https://www.namecheap.com/domains/registration/results/?domain=${d}`, 'primary', d => `Register ${d} on Namecheap`),
@@ -106,14 +117,12 @@
     }
 
     if (snapshot.type === 'error') {
-      setStatus('error', 'Lookup failed', snapshot.message);
-      syncHistoryStatus('error', 'Lookup failed');
+      setStatus(STATUS_KEYS.ERROR, 'Lookup failed', snapshot.message);
       return;
     }
 
     if (!snapshot.data) {
-      setStatus('error', 'No data', 'Could not retrieve domain information.');
-      syncHistoryStatus('error', 'No data');
+      setStatus(STATUS_KEYS.ERROR, 'No data', 'Could not retrieve domain information.');
       return;
     }
 
@@ -121,8 +130,7 @@
   }
 
   function renderAvailability() {
-    setStatus('available', 'Available', 'No registration found in the registry');
-    syncHistoryStatus('available', 'Available');
+    setStatus(STATUS_KEYS.AVAILABLE, 'Available', 'No registration found in the registry');
     showRegisterLinks();
   }
 
@@ -130,8 +138,7 @@
     const suffix = tld ? `.${tld}` : 'this TLD';
     ui.rdapWarn.textContent = `No RDAP endpoint is published for ${suffix}. Please verify availability directly with the registry.`;
     ui.rdapWarn.style.display = '';
-    setStatus('error', 'RDAP unavailable', `Registry for ${suffix} does not expose RDAP data.`);
-    syncHistoryStatus('error', 'RDAP unavailable');
+    setStatus(STATUS_KEYS.ERROR, 'RDAP unavailable', `Registry for ${suffix} does not expose RDAP data.`);
   }
 
   function renderRegistered(data) {
@@ -140,13 +147,12 @@
     const created = data.events?.find(e => e.eventAction === 'registration')?.eventDate;
     const updated = data.events?.find(e => e.eventAction === 'last changed')?.eventDate;
     const expiryInfo = getExpiryInfo(expires);
-    const context = buildStatusContext(statuses, expiryInfo);
+    const statusState = buildStatusState(statuses, expiryInfo);
 
-    setStatus('registered', context.headline, context.subtext);
-    syncHistoryStatus(context.historyBucket, context.headline);
+    setStatus(statusState.stateKey, statusState.headline, statusState.subtext);
 
     renderRdapTable({ data, statuses, created, updated, expires, expiryInfo });
-    renderActionSection({ context, expires, expiryInfo });
+    renderActionSection({ state: statusState, expires, expiryInfo });
   }
 
   function renderRdapTable({ data, statuses, created, updated, expires, expiryInfo }) {
@@ -198,13 +204,13 @@
     ui.rdapTable.innerHTML = rows.map(renderRow).join('');
   }
 
-  function renderActionSection({ context, expires, expiryInfo }) {
-    const { isDropping, isExpired } = context;
+  function renderActionSection({ state, expires, expiryInfo }) {
+    const { isDropping, isExpired } = state;
     ui.actionSection.style.display = '';
     ui.dropDate.style.display = 'none';
 
     if (isDropping && expires) {
-      renderDropSection({ expires, expiryInfo, context });
+      renderDropSection({ expires, expiryInfo, state });
       return;
     }
 
@@ -220,9 +226,9 @@
     ui.actionNote.innerHTML = affiliateNote();
   }
 
-  function renderDropSection({ expires, expiryInfo, context }) {
+  function renderDropSection({ expires, expiryInfo, state }) {
     const estimatedDrop = new Date(new Date(expires).getTime() + 75 * 86400000);
-    const isEstimate = !context.pendingDelete;
+    const isEstimate = !state.pendingDelete;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const alreadyDropped = estimatedDrop < today;
@@ -231,8 +237,7 @@
 
     if (alreadyDropped) {
       const daysAgo = Math.floor((today - estimatedDrop) / 86400000);
-      setStatus('registered', 'Past Drop Window', 'Estimated drop date has passed - may already be available');
-      syncHistoryStatus('expired', 'Past Drop Window');
+      setStatus(STATUS_KEYS.DROPPING, 'Past Drop Window', 'Estimated drop date has passed - may already be available');
       ui.actionLabel.textContent = 'May have already dropped - check now';
       ui.dropDate.textContent = `Estimated drop was ${formatDate(estimatedDrop.toISOString(), true)} (${daysAgo}d ago)${isEstimate ? ' - estimated' : ''}`;
       ui.actionLinks.innerHTML = buildLinks('register') + buildLinks('dropAuction');
@@ -338,71 +343,162 @@
     }
   }
 
-  function linkButtonStatus(type) {
-    const allowed = new Set(['available', 'registered', 'expired', 'error']);
-    return allowed.has(type) ? type : null;
-  }
-
-  function setStatus(type, headline, subtext) {
-    ui.statusDot.className = `status-dot ${type}`;
-    ui.statusHeadline.className = `status-headline ${type}`;
+  function setStatus(stateKey, headline, subtext = '') {
+    const key = typeof stateKey === 'string' && stateKey.trim() ? stateKey.trim() : 'status-error';
+    ui.statusDot.className = `status-dot ${key}`;
+    ui.statusHeadline.className = `status-headline ${key}`;
     ui.statusHeadline.innerHTML = headline;
     ui.statusSub.innerHTML = subtext || '';
+    syncHistoryStatus(key, headline);
   }
 
-  function syncHistoryStatus(status, label) {
-    const normalized = linkButtonStatus(status);
-    if (!normalized) return;
-    const effectiveLabel = label || formatStatusLabel(normalized);
-    const sameStatus = state.historyStatus === normalized;
-    const sameLabel = state.historyLabel === effectiveLabel;
+  function syncHistoryStatus(stateKey, label) {
+    if (!stateKey || !label) return;
+    const sameStatus = state.historyStatus === stateKey;
+    const sameLabel = state.historyLabel === label;
     if (sameStatus && sameLabel) return;
-    state.historyStatus = normalized;
-    state.historyLabel = effectiveLabel;
+    state.historyStatus = stateKey;
+    state.historyLabel = label;
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
     try {
-      chrome.runtime.sendMessage({ type: 'lapsedStatus', domain: domainInfo.ascii, status: normalized, label: effectiveLabel });
+      chrome.runtime.sendMessage({ type: 'lapsedStatus', domain: domainInfo.ascii, status: stateKey, label });
     } catch (e) {
       // ignore
     }
   }
 
-  function formatStatusLabel(status) {
-    switch (status) {
-      case 'available': return 'Available';
-      case 'registered': return 'Registered';
-      case 'expired': return 'Expired';
-      case 'error':
-      default: return 'Unknown';
-    }
-  }
-
-  function buildStatusContext(statuses, expiryInfo) {
+  function buildStatusState(statuses, expiryInfo) {
     const normalized = statuses.map(s => s.toLowerCase());
-    const hasClientHold = normalized.some(s => s.includes('clienthold') || s.includes('client hold'));
-    const hasServerHold = normalized.some(s => s.includes('serverhold') || s.includes('server hold'));
-    const pendingDelete = normalized.some(s => s.includes('pendingdelete') || s.includes('pending delete'));
-    const redemption = normalized.some(s => s.includes('redemption'));
+    const has = (value) => normalized.some(status => status.includes(value));
 
-    if (hasClientHold) {
-      return { headline: 'On Hold', subtext: 'Suspended by registrar · owner may have billing issues', historyBucket: 'registered', pendingDelete: false, isDropping: false, isExpired: false };
+    if (has('pending delete')) {
+      return {
+        stateKey: STATUS_KEYS.DROPPING,
+        headline: 'Pending Delete',
+        subtext: expiryInfo?.isExpired ? `Expired ${expiryInfo.daysExpired} days ago · cannot be renewed · dropping soon` : 'Cannot be renewed · dropping soon',
+        pendingDelete: true,
+        isDropping: true,
+        isExpired: true
+      };
     }
-    if (hasServerHold) {
-      return { headline: 'Suspended', subtext: 'Suspended by registry', historyBucket: 'registered', pendingDelete: false, isDropping: false, isExpired: false };
+
+    if (has('redemption period')) {
+      return {
+        stateKey: STATUS_KEYS.GRACE,
+        headline: 'Redemption Period',
+        subtext: expiryInfo?.isExpired ? `Expired ${expiryInfo.daysExpired} days ago · expensive to reclaim` : 'Registry has locked this domain after expiration',
+        pendingDelete: false,
+        isDropping: false,
+        isExpired: true
+      };
     }
-    if (pendingDelete || (expiryInfo?.isExpired && expiryInfo.daysExpired > 60)) {
-      return { headline: 'Pending Delete', subtext: expiryInfo ? `Expired ${expiryInfo.daysExpired} days ago · cannot be renewed · dropping soon` : 'Cannot be renewed · dropping soon', historyBucket: 'expired', pendingDelete: true, isDropping: true, isExpired: false };
+
+    if (has('auto renew period')) {
+      return {
+        stateKey: STATUS_KEYS.GRACE,
+        headline: 'Auto Renew Period',
+        subtext: 'Registrar has auto-renewed this domain temporarily',
+        pendingDelete: false,
+        isDropping: false,
+        isExpired: false
+      };
     }
-    if (redemption || (expiryInfo?.isExpired && expiryInfo.daysExpired > 30)) {
-      return { headline: 'Redemption Period', subtext: expiryInfo ? `Expired ${expiryInfo.daysExpired} days ago · expensive to reclaim, likely abandoned` : 'Expensive to reclaim', historyBucket: 'expired', pendingDelete: false, isDropping: false, isExpired: true };
+
+    if (has('premium')) {
+      return {
+        stateKey: STATUS_KEYS.PREMIUM,
+        headline: 'Premium Domain',
+        subtext: 'Costs more than standard pricing · check registrars for availability',
+        pendingDelete: false,
+        isDropping: false,
+        isExpired: false
+      };
     }
+
+    if (has('client hold')) {
+      return {
+        stateKey: STATUS_KEYS.TAKEN,
+        headline: 'On Hold',
+        subtext: 'Suspended by registrar · owner may have billing issues',
+        pendingDelete: false,
+        isDropping: false,
+        isExpired: false
+      };
+    }
+
+    if (has('server hold')) {
+      return {
+        stateKey: STATUS_KEYS.TAKEN,
+        headline: 'Suspended',
+        subtext: 'Suspended by registry',
+        pendingDelete: false,
+        isDropping: false,
+        isExpired: false
+      };
+    }
+
+    if (has('reserved') || has('associated')) {
+      return {
+        stateKey: STATUS_KEYS.RESTRICTED,
+        headline: 'Registry Reserved',
+        subtext: 'This domain cannot be registered by the public',
+        pendingDelete: false,
+        isDropping: false,
+        isExpired: false
+      };
+    }
+
     if (expiryInfo?.isExpired) {
-      return { headline: 'Expired', subtext: `Expired ${expiryInfo.daysExpired} days ago · owner can still renew`, historyBucket: 'expired', pendingDelete: false, isDropping: false, isExpired: true };
+      const days = expiryInfo.daysExpired;
+      if (days > 60) {
+        return {
+          stateKey: STATUS_KEYS.DROPPING,
+          headline: 'Pending Delete',
+          subtext: `Expired ${days} days ago · cannot be renewed · dropping soon`,
+          pendingDelete: true,
+          isDropping: true,
+          isExpired: true
+        };
+      }
+      if (days > 30) {
+        return {
+          stateKey: STATUS_KEYS.GRACE,
+          headline: 'Redemption Period',
+          subtext: `Expired ${days} days ago · expensive to reclaim`,
+          pendingDelete: false,
+          isDropping: false,
+          isExpired: true
+        };
+      }
+      return {
+        stateKey: STATUS_KEYS.GRACE,
+        headline: 'Expired',
+        subtext: `Expired ${days} days ago · owner can still renew`,
+        pendingDelete: false,
+        isDropping: false,
+        isExpired: true
+      };
     }
+
     if (expiryInfo && expiryInfo.daysUntil <= 30) {
-      return { headline: 'Registered', subtext: `Expires in ${expiryInfo.daysUntil} days`, historyBucket: 'registered', pendingDelete: false, isDropping: false, isExpired: false };
+      return {
+        stateKey: STATUS_KEYS.TAKEN,
+        headline: 'Registered',
+        subtext: `Expires in ${expiryInfo.daysUntil} days`,
+        pendingDelete: false,
+        isDropping: false,
+        isExpired: false
+      };
     }
-    return { headline: 'Registered', subtext: expiryInfo?.daysUntil ? `Valid until ${formatDate(expiryInfo.targetDate || '')}` : 'Owned and registered', historyBucket: 'registered', pendingDelete: false, isDropping: false, isExpired: false };
+
+    return {
+      stateKey: STATUS_KEYS.TAKEN,
+      headline: 'Registered',
+      subtext: 'Owned and registered',
+      pendingDelete: false,
+      isDropping: false,
+      isExpired: false
+    };
   }
 
   function getStatuses(data) {

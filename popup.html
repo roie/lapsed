@@ -186,11 +186,14 @@
       flex-shrink: 0;
     }
 
-    .recent-status.available  { background: var(--positive); }
-    .recent-status.registered { background: var(--danger); }
-    .recent-status.expired    { background: var(--danger); }
-    .recent-status.error      { background: var(--muted); }
-    .recent-status.pending    { background: var(--warn); animation: pulse 1.4s ease infinite; }
+    .recent-status.status-available  { background: var(--positive); }
+    .recent-status.status-premium    { background: var(--accent); }
+    .recent-status.status-dropping   { background: var(--warn); }
+    .recent-status.status-grace      { background: #34e7e4; }
+    .recent-status.status-taken      { background: var(--danger); }
+    .recent-status.status-restricted { background: var(--muted); }
+    .recent-status.status-error      { background: var(--muted); }
+    .recent-status.status-checking   { background: var(--warn); animation: pulse 1.4s ease infinite; }
 
     @keyframes pulse {
       0%, 100% { opacity: 1; }

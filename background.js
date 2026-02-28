@@ -11,7 +11,6 @@ const DOMAIN_ERRORS = new Set([
 
 const STORAGE_KEY = 'failureHistory';
 const HISTORY_LIMIT = 10;
-const STATUS_BUCKETS = new Set(['available', 'registered', 'expired', 'error']);
 
 chrome.webNavigation.onErrorOccurred.addListener((details) => {
   handleNavigationError(details).catch(err => console.error('Lapsed error:', err));
@@ -35,7 +34,7 @@ async function handleNavigationError(details) {
     domain,
     url: details.url,
     ts: Date.now(),
-    status: 'pending',
+    status: 'status-checking',
     statusLabel: 'Checking'
   });
 
@@ -65,23 +64,17 @@ async function updateFailureHistoryStatus(domain, status, label) {
   if (history[idx].status === normalized) return;
 
   history[idx].status = normalized;
-  history[idx].statusLabel = label || defaultStatusLabel(normalized);
+  history[idx].statusLabel = label || history[idx].statusLabel || defaultStatusLabel();
   await chrome.storage.local.set({ [STORAGE_KEY]: history });
 }
 
 function normalizeStatus(status) {
-  if (!status || !STATUS_BUCKETS.has(status)) return null;
-  return status;
+  if (!status || typeof status !== 'string') return null;
+  return status.trim();
 }
 
-function defaultStatusLabel(status) {
-  switch (status) {
-    case 'available': return 'Available';
-    case 'registered': return 'Registered';
-    case 'expired': return 'Expired';
-    case 'error':
-    default: return 'Unknown';
-  }
+function defaultStatusLabel() {
+  return 'Status unknown';
 }
 
 function isDomainError(error) {
