@@ -136,9 +136,9 @@
 
   function renderNoRdap(tld) {
     const suffix = tld ? `.${tld}` : 'this TLD';
-    ui.rdapWarn.textContent = `No RDAP endpoint is published for ${suffix}. Please verify availability directly with the registry.`;
+    ui.rdapWarn.textContent = `We are unable to perform a lookup for ${suffix}. Please verify availability directly with the registry.`;
     ui.rdapWarn.style.display = '';
-    setStatus(STATUS_KEYS.ERROR, 'RDAP unavailable', `Registry for ${suffix} does not expose RDAP data.`);
+    setStatus(STATUS_KEYS.ERROR, 'Unsupported TLD', `It appears to be an invalid or unsupported TLD.`);
   }
 
   function renderRegistered(data) {
