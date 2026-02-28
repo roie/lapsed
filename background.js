@@ -61,10 +61,15 @@ async function updateFailureHistoryStatus(domain, status, label) {
   const history = stored[STORAGE_KEY] || [];
   const idx = history.findIndex(item => item.domain === domain);
   if (idx === -1) return;
-  if (history[idx].status === normalized) return;
+
+  const previous = history[idx];
+  const nextLabel = label || previous.statusLabel || defaultStatusLabel();
+  const sameStatus = previous.status === normalized;
+  const sameLabel = previous.statusLabel === nextLabel;
+  if (sameStatus && sameLabel) return;
 
   history[idx].status = normalized;
-  history[idx].statusLabel = label || history[idx].statusLabel || defaultStatusLabel();
+  history[idx].statusLabel = nextLabel;
   await chrome.storage.local.set({ [STORAGE_KEY]: history });
 }
 

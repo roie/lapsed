@@ -354,9 +354,6 @@
 
   function syncHistoryStatus(stateKey, label) {
     if (!stateKey || !label) return;
-    const sameStatus = state.historyStatus === stateKey;
-    const sameLabel = state.historyLabel === label;
-    if (sameStatus && sameLabel) return;
     state.historyStatus = stateKey;
     state.historyLabel = label;
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;

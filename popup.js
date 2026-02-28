@@ -62,14 +62,10 @@
 
   function renderHistoryItem(item) {
     const ago = timeAgo(item.ts);
-    const rawKey = sanitizeStatusKey(item.status);
-    const normalizedKey = rawKey
-      ? (rawKey.startsWith('status-')
-        ? rawKey
-        : (LEGACY_STATUS_MAP[rawKey] || `status-${rawKey}`))
-      : '';
-    const statusClass = normalizedKey || 'status-error';
-    const statusLabel = item.statusLabel || humanizeStatus(normalizedKey) || STATUS_UNKNOWN_LABEL;
+    const statusKey = normalizeStatusKey(item.status);
+    const statusClass = statusKey || 'status-error';
+    const statusLabel = item.statusLabel
+      || (statusKey ? humanizeStatus(statusKey) : STATUS_UNKNOWN_LABEL);
     const safeUrl = item.url || '';
     const tooltip = statusLabel ? `title="${escapeAttr(statusLabel)}" aria-label="${escapeAttr(statusLabel)}"` : '';
     return `
@@ -99,9 +95,11 @@
       return acc;
     }, {});
   }
-  function sanitizeStatusKey(key) {
-    if (!key || typeof key !== 'string') return '';
-    return key.trim().toLowerCase();
+  function normalizeStatusKey(raw) {
+    const key = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    if (!key) return '';
+    if (key.startsWith('status-')) return key;
+    return LEGACY_STATUS_MAP[key] || '';
   }
 
   function humanizeStatus(key) {
