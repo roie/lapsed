@@ -62,6 +62,12 @@
     bindInteractions();
     window.addEventListener('beforeunload', markInactive, { once: true });
     window.addEventListener('pagehide', markInactive, { once: true });
+
+    if (!isValidDomainLabel(domainInfo.displayName)) {
+      setStatus(STATUS_KEYS.ERROR, 'Invalid Domain', 'The domain name contains invalid characters.');
+      return;
+    }
+
     return loadRdapRegistry().then((registry) => {
       rdapRegistry = registry;
       runLookups();
@@ -569,6 +575,11 @@
       tld,
       originalUrl
     };
+  }
+
+  function isValidDomainLabel(label) {
+    if (!label || label.length > 63) return false;
+    return /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(label);
   }
 
   function decodePunycode(domain) {
