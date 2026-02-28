@@ -71,13 +71,13 @@
     const statusClass = normalizedKey || 'status-error';
     const statusLabel = item.statusLabel || humanizeStatus(normalizedKey) || STATUS_UNKNOWN_LABEL;
     const safeUrl = item.url || '';
-    const tooltip = statusLabel ? `title="${statusLabel}" aria-label="${statusLabel}"` : '';
+    const tooltip = statusLabel ? `title="${escapeAttr(statusLabel)}" aria-label="${escapeAttr(statusLabel)}"` : '';
     return `
-      <div class="recent-item" data-domain="${item.domain}" data-url="${safeUrl}">
+      <div class="recent-item" data-domain="${item.domain}" data-url="${safeUrl}" ${tooltip}>
         <span class="recent-domain">${item.domain}</span>
         <span class="recent-meta">
           <span class="recent-time">${ago}</span>
-          <span class="recent-status ${statusClass}" ${tooltip}></span>
+          <span class="recent-status ${statusClass}"></span>
         </span>
       </div>
     `;
@@ -110,5 +110,12 @@
       .split('-')
       .map(part => part ? part[0].toUpperCase() + part.slice(1) : part)
       .join(' ');
+  }
+
+  function escapeAttr(text) {
+    if (!text) return '';
+    return text.replace(/["&<>]/g, ch =>
+      ({ '"': '&quot;', '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch])
+    );
   }
 })();
