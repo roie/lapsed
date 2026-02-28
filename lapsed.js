@@ -625,17 +625,17 @@
       return {
         type: 'error',
         message: aborted
-          ? 'RDAP request timed out. Please try again.'
-          : 'Could not reach RDAP registry. Check your connection and retry.'
+          ? 'Lookup timed out. Please try again.'
+          : 'Could not reach registry. Please check your connection.'
       };
     }
   }
 
   function describeRdapFailure(status) {
-    if (status === 429) return 'RDAP registry rate-limited the request. Try again in a moment.';
-    if (status === 400) return 'RDAP registry rejected the query. Double-check the domain name.';
-    if (status >= 500) return 'RDAP registry is unavailable right now. Please try again later.';
-    return `RDAP registry returned status ${status}.`;
+    if (status === 429) return 'Too many requests. Please try again in a moment.';
+    if (status === 400) return 'Invalid domain name. Please double check the domain name.';
+    if (status >= 500) return 'Registry is unavailable right now. Please try again later.';
+    return `Registry returned status ${status}. Please try again.`;
   }
 
   async function loadRdapRegistry() {
@@ -652,12 +652,12 @@
 
     if (cached) {
       console.warn('Using stale RDAP bootstrap cache.');
-      ui.rdapWarn.textContent = 'Network issue while refreshing RDAP coverage; using cached data.';
+      ui.rdapWarn.textContent = 'Network issue; using cached data.';
       ui.rdapWarn.style.display = '';
       return buildRdapSet(cached.data);
     }
 
-    ui.rdapWarn.textContent = 'Unable to load RDAP coverage data. Availability checks may be incomplete.';
+    ui.rdapWarn.textContent = 'Unable to load coverage data. Availability checks may be incomplete.';
     ui.rdapWarn.style.display = '';
     return new Set();
   }
