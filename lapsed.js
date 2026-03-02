@@ -157,6 +157,13 @@
 
     setStatus(statusState.stateKey, statusState.headline, statusState.subtext);
 
+    if (statusState.blockMessage) {
+      ui.rdapWarn.textContent = statusState.blockMessage;
+      ui.rdapWarn.style.display = 'block';
+    } else {
+      ui.rdapWarn.style.display = 'none';
+    }
+
     renderRdapTable({ data, statuses, created, updated, expires, expiryInfo });
     renderActionSection({ state: statusState, expires, expiryInfo });
   }
@@ -374,8 +381,8 @@
     const normalized = statuses.map(s => s.toLowerCase());
     const has = (value) => normalized.some(status => status.includes(value));
 
-    const indicators = getNoticeIndicators(data).map(s => s.toLowerCase());
-    const hasIndicator = (value) => indicators.some(s => s.includes(value));
+    const indicators = getNoticeIndicators(data);
+    const hasIndicator = (value) => indicators.some(s => s.toLowerCase().includes(value));
 
     if (has('pending delete')) {
       return {
@@ -409,6 +416,7 @@
         isExpired: false
       };
     }
+
 
     if (has('premium')) {
       return {
@@ -455,10 +463,13 @@
     }
 
     if (has('blocked') || hasIndicator('blocked')) {
+      const detailedMsg = indicators.find(s => s.toLowerCase().includes('blocked by'));
+      const fallbackMsg = indicators.find(s => s.toLowerCase().includes('blocked'));
       return {
         stateKey: STATUS_KEYS.RESTRICTED,
         headline: 'Domain Blocked',
         subtext: 'This name has been blocked by a brand safety or protection service.',
+        blockMessage: detailedMsg || fallbackMsg,
         pendingDelete: false,
         isDropping: false,
         isExpired: false
