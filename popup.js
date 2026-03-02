@@ -51,7 +51,7 @@
 
   function loadHistory() {
     chrome.storage.local.get(['failureHistory'], (data) => {
-      const history = (data.failureHistory || []).slice(0, 6);
+      const history = (data.failureHistory || []).slice(0, 10);
       if (!history.length) return;
       ui.recentList.innerHTML = history.map(renderHistoryItem).join('');
       ui.recentList.querySelectorAll('.recent-item').forEach((el) => {
