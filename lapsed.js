@@ -374,6 +374,9 @@
     const normalized = statuses.map(s => s.toLowerCase());
     const has = (value) => normalized.some(status => status.includes(value));
 
+    const indicators = getNoticeIndicators(data).map(s => s.toLowerCase());
+    const hasIndicator = (value) => indicators.some(s => s.includes(value));
+
     if (has('pending delete')) {
       return {
         stateKey: STATUS_KEYS.DROPPING,
@@ -400,7 +403,7 @@
       return {
         stateKey: STATUS_KEYS.GRACE,
         headline: 'Auto Renew Period',
-        subtext: 'Registrar has auto-renewed this domain temporarily',
+        subtext: 'Registrar has auto-renewed this domain temporarily.',
         pendingDelete: false,
         isDropping: false,
         isExpired: false
@@ -440,18 +443,18 @@
       };
     }
 
-    if (has('reserved') || has('associated')) {
+    if (has('reserved') || has('associated') || hasIndicator('reserved') || hasIndicator('restricted')) {
       return {
         stateKey: STATUS_KEYS.RESTRICTED,
         headline: 'Registry Reserved',
-        subtext: 'This domain cannot be registered by the public',
+        subtext: 'This domain cannot be registered by the public.',
         pendingDelete: false,
         isDropping: false,
         isExpired: false
       };
     }
 
-    if (has('blocked')) {
+    if (has('blocked') || hasIndicator('blocked')) {
       return {
         stateKey: STATUS_KEYS.RESTRICTED,
         headline: 'Domain Blocked',
@@ -461,6 +464,7 @@
         isExpired: false
       };
     }
+
 
     const registrar = data.entities?.find(e => e.roles?.includes('registrar'));
     const registrarName = registrar?.vcardArray?.[1]?.find(v => v[0] === 'fn')?.[3] || '';
@@ -529,17 +533,21 @@
   }
 
   function getStatuses(data) {
-    const statuses = data.status || data.whois?.status || [];
+    return data.status || data.whois?.status || [];
+  }
+
+  function getNoticeIndicators(data) {
+    const indicators = [];
     if (data.notices) {
       data.notices.forEach(n => {
-        if (n.title) statuses.push(n.title);
-        if (n.description) statuses.push(...(Array.isArray(n.description) ? n.description : [n.description]));
+        if (n.title) indicators.push(n.title);
+        if (n.description) indicators.push(...(Array.isArray(n.description) ? n.description : [n.description]));
       });
     }
     if (data.description) {
-      statuses.push(...(Array.isArray(data.description) ? data.description : [data.description]));
+      indicators.push(...(Array.isArray(data.description) ? data.description : [data.description]));
     }
-    return statuses;
+    return indicators;
   }
 
   function row(key, value, cls = '') {
@@ -681,7 +689,9 @@
 
   function isBlockedOrReserved(data) {
     const statuses = getStatuses(data).map(s => s.toLowerCase());
-    return statuses.some(s => s.includes('blocked') || s.includes('reserved') || s.includes('restricted'));
+    const indicators = getNoticeIndicators(data).map(s => s.toLowerCase());
+    const all = [...statuses, ...indicators];
+    return all.some(s => s.includes('blocked') || s.includes('reserved') || s.includes('restricted'));
   }
 
   function describeRdapFailure(status) {
