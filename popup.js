@@ -29,7 +29,24 @@
   function handleManualCheck() {
     const parsed = parseDomainInput(ui.domainInput.value);
     if (!parsed) return;
+    addToHistory(parsed);
     openLapsed(parsed);
+  }
+
+  function addToHistory(domain) {
+    const entry = {
+      domain,
+      url: 'https://' + domain,
+      ts: Date.now(),
+      status: 'status-checking',
+      statusLabel: 'Checking'
+    };
+    chrome.storage.local.get(['failureHistory'], (data) => {
+      const history = data.failureHistory || [];
+      const filtered = history.filter(item => item.domain !== domain);
+      filtered.unshift(entry);
+      chrome.storage.local.set({ failureHistory: filtered.slice(0, 10) });
+    });
   }
 
   function handleClearHistory() {
