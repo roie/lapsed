@@ -29,6 +29,7 @@
 
   const LINK_SETS = {
     register: [
+      linkDef('Spaceship', d => `https://spaceship.sjv.io/c/7037939/1794549/21274?query=${d}`, 'primary', d => `Register ${d} on Spaceship`),
       linkDef('Namecheap', d => `https://www.namecheap.com/domains/registration/results/?domain=${d}`, 'primary', d => `Register ${d} on Namecheap`),
       linkDef('GoDaddy', d => `https://www.godaddy.com/domainsearch/find?domainToCheck=${d}`, 'primary', d => `Register ${d} on GoDaddy`),
       linkDef('Dynadot', d => `https://www.dynadot.com/domain/search?q=${d}`, 'primary', d => `Register ${d} on Dynadot`),
