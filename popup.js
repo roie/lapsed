@@ -16,6 +16,7 @@
   function init() {
     bindEvents();
     loadHistory();
+    ui.domainInput.focus();
   }
 
   function bindEvents() {
