@@ -1,7 +1,7 @@
 // Lapsed - popup script
 
 (() => {
-  const ui = mapElements(['domainInput', 'checkBtn', 'recentList']);
+  const ui = mapElements(['domainInput', 'checkBtn', 'recentList', 'clearBtn']);
   const STATUS_UNKNOWN_LABEL = 'Status unknown';
   const LEGACY_STATUS_MAP = {
     available: 'status-available',
@@ -23,12 +23,19 @@
     ui.domainInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') handleManualCheck();
     });
+    ui.clearBtn.addEventListener('click', handleClearHistory);
   }
 
   function handleManualCheck() {
     const parsed = parseDomainInput(ui.domainInput.value);
     if (!parsed) return;
     openLapsed(parsed);
+  }
+
+  function handleClearHistory() {
+    chrome.storage.local.remove('failureHistory', () => {
+      ui.recentList.innerHTML = '<div class="recent-empty">No recent lookups yet</div>';
+    });
   }
 
   function parseDomainInput(value) {
@@ -52,7 +59,12 @@
   function loadHistory() {
     chrome.storage.local.get(['failureHistory'], (data) => {
       const history = (data.failureHistory || []).slice(0, 10);
-      if (!history.length) return;
+      if (!history.length) {
+        ui.recentList.innerHTML = '<div class="recent-empty">No recent lookups yet</div>';
+        ui.clearBtn.style.display = 'none';
+        return;
+      }
+      ui.clearBtn.style.display = '';
       ui.recentList.innerHTML = history.map(renderHistoryItem).join('');
       ui.recentList.querySelectorAll('.recent-item').forEach((el) => {
         el.addEventListener('click', () => openLapsed(el.dataset.domain, el.dataset.url));

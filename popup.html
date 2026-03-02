@@ -131,7 +131,24 @@
       text-transform: uppercase;
       color: var(--muted);
       margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
+
+    .clear-btn {
+      font-family: var(--mono);
+      font-size: 0.55rem;
+      color: var(--muted);
+      background: none;
+      border: none;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      padding: 2px 4px;
+    }
+
+    .clear-btn:hover { color: var(--danger); }
 
     .recent-empty {
       font-family: var(--mono);
@@ -236,7 +253,10 @@
   </div>
 
   <div class="recent" role="region" aria-label="Recent lookups">
-    <div class="recent-label">Recent</div>
+    <div class="recent-label">
+      <span>Recent</span>
+      <button class="clear-btn" id="clearBtn" aria-label="Clear history" title="Clear all recent lookups" style="display:none">Clear</button>
+    </div>
     <div id="recentList"><div class="recent-empty">No recent lookups yet</div></div>
   </div>
 
