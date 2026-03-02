@@ -668,15 +668,15 @@
     try {
       const res = await fetch(`https://rdap.org/domain/${domain}`, { cache: 'no-store' });
 
-      let data = null;
-      try {
-        const text = await res.text();
-        if (text) data = JSON.parse(text);
-      } catch (e) { /* ignore parse errors */ }
-
       if (res.status === 404) {
-        if (data && isBlockedOrReserved(data)) {
-          return { type: 'registered', data };
+        const text = await res.text();
+        if (text) {
+          try {
+            const parsed = JSON.parse(text);
+            if (isBlockedOrReserved(parsed)) {
+              return { type: 'registered', data: parsed };
+            }
+          } catch (e) { /* ignore parse errors */ }
         }
         return { type: 'available' };
       }
@@ -685,8 +685,8 @@
         return { type: 'error', message: describeRdapFailure(res.status) };
       }
 
-      const finalData = data || await res.json();
-      return { type: 'registered', data: finalData };
+      const data = await res.json();
+      return { type: 'registered', data };
     } catch (err) {
       const aborted = err?.name === 'AbortError';
       return {
