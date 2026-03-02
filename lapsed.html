@@ -18,6 +18,7 @@
       --positive:     #16a34a;
       --warn:         #d97706;
       --danger:       #dc2626;
+      --grace:      #8b5cf6;
       --mono: 'IBM Plex Mono', monospace;
       --sans: 'IBM Plex Sans', sans-serif;
     }
@@ -34,6 +35,7 @@
         --positive:     #22c55e;
         --warn:         #f59e0b;
         --danger:       #f87171;
+        --grace:        #a78bfa;
       }
     }
 
@@ -156,7 +158,7 @@
     .status-dot.status-available { background: var(--positive); }
     .status-dot.status-premium   { background: var(--accent); }
     .status-dot.status-dropping  { background: var(--warn); }
-    .status-dot.status-grace     { background: #34e7e4; }
+    .status-dot.status-grace     { background: var(--grace); }
     .status-dot.status-taken     { background: var(--danger); }
     .status-dot.status-restricted{ background: var(--muted); }
     .status-dot.status-error     { background: var(--muted); }
@@ -170,7 +172,7 @@
     .status-headline.status-available { color: var(--positive); }
     .status-headline.status-premium   { color: var(--accent); }
     .status-headline.status-dropping  { color: var(--warn); }
-    .status-headline.status-grace     { color: #34e7e4; }
+    .status-headline.status-grace     { color: var(--grace); }
     .status-headline.status-taken     { color: var(--danger); }
     .status-headline.status-restricted{ color: var(--muted); }
     .status-headline.status-error     { color: var(--muted); }
