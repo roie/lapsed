@@ -16,6 +16,12 @@ chrome.webNavigation.onErrorOccurred.addListener((details) => {
   handleNavigationError(details).catch(err => console.error('Lapsed error:', err));
 });
 
+chrome.commands.onCommand.addListener((command) => {
+  if (command === 'open-popup') {
+    chrome.action.openPopup();
+  }
+});
+
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.type !== 'lapsedStatus') return;
   if (!message.domain) return;
