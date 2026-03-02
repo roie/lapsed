@@ -451,6 +451,17 @@
       };
     }
 
+    if (has('blocked')) {
+      return {
+        stateKey: STATUS_KEYS.RESTRICTED,
+        headline: 'Domain Blocked',
+        subtext: 'This name has been blocked by a brand safety or protection service.',
+        pendingDelete: false,
+        isDropping: false,
+        isExpired: false
+      };
+    }
+
     const registrar = data.entities?.find(e => e.roles?.includes('registrar'));
     const registrarName = registrar?.vcardArray?.[1]?.find(v => v[0] === 'fn')?.[3] || '';
     if (registrarName.toUpperCase().includes('RESERVED-INTERNET ASSIGNED NUMBERS AUTHORITY')) {
@@ -518,7 +529,17 @@
   }
 
   function getStatuses(data) {
-    return data.status || data.whois?.status || [];
+    const statuses = data.status || data.whois?.status || [];
+    if (data.notices) {
+      data.notices.forEach(n => {
+        if (n.title) statuses.push(n.title);
+        if (n.description) statuses.push(...(Array.isArray(n.description) ? n.description : [n.description]));
+      });
+    }
+    if (data.description) {
+      statuses.push(...(Array.isArray(data.description) ? data.description : [data.description]));
+    }
+    return statuses;
   }
 
   function row(key, value, cls = '') {
@@ -627,12 +648,26 @@
   async function fetchRdapOrg(domain) {
     try {
       const res = await fetch(`https://rdap.org/domain/${domain}`, { cache: 'no-store' });
-      if (res.status === 404) return { type: 'available' };
+
+      let data = null;
+      try {
+        const text = await res.text();
+        if (text) data = JSON.parse(text);
+      } catch (e) { /* ignore parse errors */ }
+
+      if (res.status === 404) {
+        if (data && isBlockedOrReserved(data)) {
+          return { type: 'registered', data };
+        }
+        return { type: 'available' };
+      }
+
       if (!res.ok) {
         return { type: 'error', message: describeRdapFailure(res.status) };
       }
-      const data = await res.json();
-      return { type: 'registered', data };
+
+      const finalData = data || await res.json();
+      return { type: 'registered', data: finalData };
     } catch (err) {
       const aborted = err?.name === 'AbortError';
       return {
@@ -642,6 +677,11 @@
           : 'Could not reach registry. Please check your connection.'
       };
     }
+  }
+
+  function isBlockedOrReserved(data) {
+    const statuses = getStatuses(data).map(s => s.toLowerCase());
+    return statuses.some(s => s.includes('blocked') || s.includes('reserved') || s.includes('restricted'));
   }
 
   function describeRdapFailure(status) {
