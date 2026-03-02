@@ -153,7 +153,7 @@
     const created = data.events?.find(e => e.eventAction === 'registration')?.eventDate;
     const updated = data.events?.find(e => e.eventAction === 'last changed')?.eventDate;
     const expiryInfo = getExpiryInfo(expires);
-    const statusState = buildStatusState(statuses, expiryInfo);
+    const statusState = buildStatusState(statuses, expiryInfo, data);
 
     setStatus(statusState.stateKey, statusState.headline, statusState.subtext);
 
@@ -370,7 +370,7 @@
     }
   }
 
-  function buildStatusState(statuses, expiryInfo) {
+  function buildStatusState(statuses, expiryInfo, data) {
     const normalized = statuses.map(s => s.toLowerCase());
     const has = (value) => normalized.some(status => status.includes(value));
 
@@ -445,6 +445,19 @@
         stateKey: STATUS_KEYS.RESTRICTED,
         headline: 'Registry Reserved',
         subtext: 'This domain cannot be registered by the public',
+        pendingDelete: false,
+        isDropping: false,
+        isExpired: false
+      };
+    }
+
+    const registrar = data.entities?.find(e => e.roles?.includes('registrar'));
+    const registrarName = registrar?.vcardArray?.[1]?.find(v => v[0] === 'fn')?.[3] || '';
+    if (registrarName.toUpperCase().includes('RESERVED-INTERNET ASSIGNED NUMBERS AUTHORITY')) {
+      return {
+        stateKey: STATUS_KEYS.RESTRICTED,
+        headline: 'Registry Reserved',
+        subtext: 'This domain is reserved by IANA and cannot be registered.',
         pendingDelete: false,
         isDropping: false,
         isExpired: false
