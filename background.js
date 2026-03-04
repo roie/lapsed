@@ -12,6 +12,14 @@ const DOMAIN_ERRORS = new Set([
 const STORAGE_KEY = 'failureHistory';
 const HISTORY_LIMIT = 10;
 
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === 'install') {
+    chrome.tabs.create({
+      url: chrome.runtime.getURL('welcome.html')
+    });
+  }
+});
+
 chrome.webNavigation.onErrorOccurred.addListener((details) => {
   handleNavigationError(details).catch(err => console.error('Lapsed error:', err));
 });
