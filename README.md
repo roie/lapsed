@@ -14,7 +14,7 @@ When you visit a website and it doesn't load, Lapsed intercepts the failure and 
 ## How it works
 
 - **Automatic:** Navigate to any URL. If DNS fails, Lapsed replaces the error page.
-- **Manual:** Click the Lapsed icon in your toolbar to check any domain.
+- **Manual:** Click the Lapsed icon in your toolbar or press `Ctrl+Shift+L` (`Cmd+Shift+L` on Mac) to check any domain.
 
 ---
 
