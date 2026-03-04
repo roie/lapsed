@@ -3,9 +3,9 @@
   "name": "Lapsed",
   "version": "1.0.0",
   "description": "Domain diagnostics when things vanish. Instantly check registration, expiry, and history when a page fails to load.",
+  "homepage_url": "https://github.com/roie/lapsed",
   "permissions": [
     "webNavigation",
-    "tabs",
     "storage"
   ],
   "host_permissions": [
